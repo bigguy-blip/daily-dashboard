@@ -2,7 +2,10 @@ import { getState, update, subscribe, uid, WIDGETS, exportData, importData, rese
 import { CATEGORIES, classify, priority, guessDue, addDays, isoDate } from './classifier.js';
 import { parseQuickAdd } from './quickadd.js';
 import { buildICS } from './ics.js';
-import { syncAll, syncStatus, providers, allEmails, allRemoteEvents, hasAnyConnection } from './sync.js';
+import { syncAll, syncStatus, providers, allEmails, allRemoteEvents, hasAnyConnection, externalTasks, completeExternal } from './sync.js';
+import { cloudSync, startCloudSync, syncTargets } from './cloudsync.js';
+import { apple } from './integrations/apple.js';
+import { google } from './integrations/google.js';
 import { icsfeed } from './integrations/icsfeed.js';
 import { sampleEmails, sampleEvents } from './samples.js';
 import { startReminderLoop, askPermission } from './reminders.js';
@@ -77,6 +80,12 @@ function eventsOn(day) {
     || (!e.allDay && sameDay(e.start, start)));
 }
 
+const SOURCE_LABEL = { google: 'Google Tasks', microsoft: 'Microsoft To Do', apple: 'Apple Reminders' };
+// Dashboard tasks plus tasks from connected task apps.
+function allTasks() {
+  return [...getState().tasks, ...externalTasks()];
+}
+
 // ---------- widgets ----------
 const W = {};
 
@@ -85,7 +94,7 @@ W.today = () => {
   const h = now.getHours();
   const greet = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
   const today = isoDate(now);
-  const open = getState().tasks.filter((t) => !t.done);
+  const open = allTasks().filter((t) => !t.done);
   const dueToday = open.filter((t) => t.due === today).length;
   const overdue = open.filter((t) => t.due && t.due < today).length;
   const action = emails().filter((e) => e.category === 'action').length;
@@ -109,9 +118,93 @@ W.today = () => {
     </form>`;
 };
 
+// Ranks everything that matters today: what's happening now, what's overdue, what's due, what needs a reply.
+function rankToday() {
+  const now = new Date();
+  const today = isoDate(now);
+  const tomorrow = isoDate(addDays(now, 1));
+  const items = [];
+  const mins = (d) => Math.round((new Date(d) - now) / 6e4);
+  const until = (m) => (m < 60 ? `in ${m} min` : `in ${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
+
+  for (const t of allTasks()) {
+    if (t.done || !t.due) continue;
+    const src = SOURCE_LABEL[t.source] || 'Task';
+    const at = t.time ? new Date(`${t.due}T${t.time}`) : null;
+    if (t.due < today) items.push({ kind: 'task', t, score: 100 + t.priority * 5, badge: 'Overdue', cls: 'bad', sub: `${src} · was due ${fmtDay(dayOf(t.due), { month: 'short', day: 'numeric' })}` });
+    else if (t.due === today) {
+      const m = at ? mins(at) : null;
+      let score = 70 + t.priority * 5, badge = 'Due today', cls = 'warn';
+      if (m !== null && m < 0) { score = 97; badge = 'Past due'; cls = 'bad'; }
+      else if (m !== null && m <= 180) { score += 15; badge = `Due ${until(m)}`; }
+      items.push({ kind: 'task', t, score, badge, cls, sub: `${src}${at ? ` · ${fmtTime(at)}` : ''}` });
+    } else if ((t.due === tomorrow && t.priority === 3) || (t.category === 'assignment' && t.due <= isoDate(addDays(now, 2)))) {
+      items.push({ kind: 'task', t, score: 45 + t.priority * 3, badge: t.due === tomorrow ? 'Tomorrow' : 'Soon', cls: '', sub: `${src} · get ahead` });
+    }
+  }
+  for (const e of eventsOn(today)) {
+    const start = new Date(e.start), end = new Date(e.end || e.start);
+    if (e.allDay) { items.push({ kind: 'event', e, score: 35, badge: 'All day', cls: '', sub: e.calendar || '' }); continue; }
+    if (end < now) continue;
+    const m = mins(start);
+    const sub = `${fmtTime(start)} – ${fmtTime(end)}${e.location ? ` · ${e.location}` : ''}`;
+    if (start <= now) items.push({ kind: 'event', e, score: 98, badge: 'Now', cls: 'now', sub });
+    else if (m <= 60) items.push({ kind: 'event', e, score: 92, badge: until(m), cls: 'warn', sub });
+    else items.push({ kind: 'event', e, score: Math.max(40, 75 - (m / 60) * 3), badge: until(m), cls: '', sub });
+  }
+  for (const r of getState().reminders) {
+    if (r.done || !sameDay(r.at, now)) continue;
+    const m = mins(r.at);
+    items.push({ kind: 'reminder', r, score: m <= 60 ? 85 : 60, badge: until(Math.max(m, 0)), cls: m <= 60 ? 'warn' : '', sub: `Reminder · ${fmtTime(r.at)}` });
+  }
+  const recent = now - 3 * 864e5;
+  for (const m of emails()) {
+    if (new Date(m.date) < recent) continue;
+    if (m.category === 'action') items.push({ kind: 'mail', m, score: m.unread ? 78 : 55, badge: 'Reply', cls: m.unread ? 'warn' : '', sub: `${senderName(m.from)} · ${CATEGORIES.action.label}` });
+    else if ((m.category === 'school' || m.category === 'work') && m.unread && now - new Date(m.date) < 864e5) {
+      items.push({ kind: 'mail', m, score: 40, badge: CATEGORIES[m.category].label, cls: '', sub: senderName(m.from) });
+    }
+  }
+  return items.sort((a, b) => b.score - a.score);
+}
+
+function focusRow(it) {
+  const badge = `<span class="badge ${it.cls}">${esc(it.badge)}</span>`;
+  if (it.kind === 'task') {
+    return `<li class="prio"><input type="checkbox" data-act="toggle-task" data-id="${esc(it.t.id)}" aria-label="Mark done">
+      <div class="grow" data-act="edit-task" data-id="${esc(it.t.id)}"><div class="title"><span class="pri p${it.t.priority}"></span>${esc(it.t.title)}</div><div class="meta"><span>${esc(it.sub)}</span></div></div>${badge}</li>`;
+  }
+  if (it.kind === 'event') {
+    const title = safeUrl(it.e.link) ? `<a href="${esc(it.e.link)}" target="_blank" rel="noopener">${esc(it.e.title)}</a>` : esc(it.e.title);
+    return `<li class="prio"><span class="ico">📅</span><span class="bar" style="background:${esc(it.e.color || 'var(--accent)')}"></span><div class="grow"><div class="title">${title}</div><div class="meta"><span>${esc(it.sub)}</span></div></div>${badge}</li>`;
+  }
+  if (it.kind === 'reminder') {
+    return `<li class="prio"><span class="ico">⏰</span><div class="grow"><div class="title">${esc(it.r.title)}</div><div class="meta"><span>${esc(it.sub)}</span></div></div>${badge}</li>`;
+  }
+  const title = safeUrl(it.m.link) ? `<a href="${esc(it.m.link)}" target="_blank" rel="noopener">${esc(it.m.subject)}</a>` : esc(it.m.subject);
+  return `<li class="prio"><span class="ico">✉️</span><div class="grow"><div class="title">${title}</div><div class="meta"><span>${esc(it.sub)}</span><button class="link" data-act="mail-task" data-id="${esc(it.m.id)}">Make task</button></div></div>${badge}</li>`;
+}
+
+W.focus = () => {
+  const items = rankToday();
+  const full = S().view === 'today';
+  const shown = full ? items : items.slice(0, 8);
+  const list = `<ul class="list focus">${shown.map(focusRow).join('') || '<li class="empty">Nothing urgent today. Nice.</li>'}</ul>
+    ${!full && items.length > shown.length ? `<button class="link more-link" data-act="view" data-v="today">See all ${items.length} in Today view</button>` : ''}`;
+  if (!full) return list;
+  const now = new Date();
+  const sched = eventsOn(isoDate(now));
+  return `<div class="today-split">
+    <div><h3 class="sec">Ranked by priority</h3>${list}</div>
+    <div><h3 class="sec">Schedule</h3><ul class="list timeline">${sched.map((e) => {
+      const past = !e.allDay && new Date(e.end || e.start) < now;
+      return `<li class="${past ? 'past' : ''}"><span class="time">${e.allDay ? 'All day' : esc(fmtTime(e.start))}</span><span class="bar" style="background:${esc(e.color || 'var(--accent)')}"></span><div class="grow"><div class="title">${esc(e.title)}</div><div class="meta">${e.allDay ? '' : `<span>until ${esc(fmtTime(e.end || e.start))}</span>`}${e.location ? `<span>${esc(e.location)}</span>` : ''}</div></div></li>`;
+    }).join('') || '<li class="empty">No events today.</li>'}</ul></div></div>`;
+};
+
 W.tasks = () => {
   const today = isoDate(new Date());
-  let list = getState().tasks.filter((t) => ui.showDone || !t.done);
+  let list = allTasks().filter((t) => ui.showDone || !t.done);
   if (ui.taskFilter === 'today') list = list.filter((t) => t.due === today);
   else if (ui.taskFilter === 'overdue') list = list.filter((t) => t.due && t.due < today && !t.done);
   else if (ui.taskFilter !== 'all') list = list.filter((t) => t.category === ui.taskFilter);
@@ -135,12 +228,12 @@ W.tasks = () => {
     <ul class="list tasks">
       ${list.map((t) => { const d = relDue(t); return `
         <li class="${t.done ? 'done' : ''}">
-          <input type="checkbox" data-act="toggle-task" data-id="${t.id}" ${t.done ? 'checked' : ''} aria-label="Mark done">
-          <div class="grow" data-act="edit-task" data-id="${t.id}">
+          <input type="checkbox" data-act="toggle-task" data-id="${esc(t.id)}" ${t.done ? 'checked' : ''} aria-label="Mark done">
+          <div class="grow" data-act="edit-task" data-id="${esc(t.id)}">
             <div class="title"><span class="pri p${t.priority}" title="Priority"></span>${esc(t.title)}</div>
-            <div class="meta"><span class="due ${d.cls}">${esc(d.text)}</span><span class="tag ${t.category}">${esc({ assignment: 'Assignment', work: 'Work', personal: 'Personal' }[t.category])}</span>${t.source ? '<span class="muted">from email</span>' : ''}</div>
+            <div class="meta"><span class="due ${d.cls}">${esc(d.text)}</span><span class="tag ${t.category}">${esc({ assignment: 'Assignment', work: 'Work', personal: 'Personal' }[t.category])}</span>${SOURCE_LABEL[t.source] ? `<span class="src ${esc(t.source)}">${esc(SOURCE_LABEL[t.source])}${t.list ? ` · ${esc(t.list)}` : ''}</span>` : t.source ? '<span class="muted">from email</span>' : ''}</div>
           </div>
-          <button class="icon" data-act="del-task" data-id="${t.id}" aria-label="Delete task">✕</button>
+          ${SOURCE_LABEL[t.source] ? '' : `<button class="icon" data-act="del-task" data-id="${t.id}" aria-label="Delete task">✕</button>`}
         </li>`; }).join('') || '<li class="empty">Nothing here. Add a task above.</li>'}
     </ul>`;
 };
@@ -150,7 +243,7 @@ W.calendar = () => {
   const ws = S().weekStart;
   const first = addDays(m, -((m.getDay() - ws + 7) % 7));
   const today = isoDate(new Date());
-  const tasks = getState().tasks.filter((t) => !t.done && t.due);
+  const tasks = allTasks().filter((t) => !t.done && t.due);
   const dows = [...Array(7)].map((_, i) => fmtDay(addDays(first, i), { weekday: 'narrow' }));
   let cells = '';
   for (let i = 0; i < 42; i++) {
@@ -254,6 +347,7 @@ W.reminders = () => {
 };
 
 // ---------- render ----------
+let cloudBusy = false;
 let raf;
 function render() {
   cancelAnimationFrame(raf);
@@ -270,7 +364,9 @@ function doRender() {
   banner.hidden = !usingSamples();
 
   const grid = $('#grid');
-  const visible = s.order.filter((w) => !s.hidden.includes(w));
+  const todayView = s.view === 'today';
+  document.querySelectorAll('[data-act="view"]').forEach((b) => b.classList.toggle('on', b.dataset.v === s.view));
+  const visible = todayView ? ['focus'] : s.order.filter((w) => !s.hidden.includes(w));
   // keep the cards in the configured order
   for (const id of visible) {
     let card = $(`#w-${id}`);
@@ -282,6 +378,8 @@ function doRender() {
     }
     grid.appendChild(card);
     card.classList.toggle('wide', s.wide.includes(id));
+    card.classList.toggle('full', todayView);
+    card.querySelector('header h2').textContent = todayView ? `Today · ${fmtDay(new Date(), { weekday: 'long', month: 'long', day: 'numeric' })}` : WIDGETS[id];
     const html = W[id]();
     const body = card.querySelector('.body');
     if (body._html !== html) {
@@ -295,7 +393,7 @@ function doRender() {
     }
   }
   [...grid.children].forEach((c) => { if (!visible.includes(c.id.slice(2))) c.remove(); });
-  const busy = Object.values(syncStatus).some((x) => x.busy);
+  const busy = Object.values(syncStatus).some((x) => x.busy) || cloudBusy;
   $('#sync').classList.toggle('spin', busy);
 }
 
@@ -346,41 +444,80 @@ function connectionsDialog() {
     if (conn) return `<span class="ok">Connected${conn.email ? ` as ${esc(conn.email)}` : ''}</span>${s.cache.synced[id] ? ` <span class="muted">· synced ${esc(fmtTime(s.cache.synced[id]))}</span>` : ''}`;
     return '<span class="muted">Not connected</span>';
   };
+  const targets = syncTargets();
+  const via = s.settings.syncVia;
+  const store = { google: 'Google Drive', microsoft: 'OneDrive' };
+  const oldGoogle = c.google && c.google.scopes && !c.google.scopes.includes('/auth/tasks');
+  const syncCard = via !== 'off' && c[via]
+    ? `<p><span class="ok">On, using your ${store[via]}</span> ${s.cloud.lastSync ? `<span class="muted">· last synced ${esc(fmtDay(s.cloud.lastSync, { month: 'short', day: 'numeric' }))} ${esc(fmtTime(s.cloud.lastSync))}</span>` : ''}</p>
+       ${s.cloud.error ? `<p class="bad">${esc(s.cloud.error)}</p>` : ''}
+       <div class="actions left"><button class="btn primary" data-act="cloud-sync">Sync now</button><button class="btn" data-act="enable-sync" data-v="off">Turn off</button></div>
+       <p class="muted">Turn sync on with the same account on each of your devices. Tasks, reminders, events, email rules, calendar links, Apple Reminders and settings then match everywhere.</p>`
+    : targets.length
+      ? `<p class="muted">Keep tasks, reminders, events and settings the same on all your devices. Your data is saved as one small file in a private app folder in your own cloud storage, which is free and only this dashboard can see.</p>
+         <div class="actions left">${targets.map((t) => `<button class="btn primary" data-act="enable-sync" data-v="${t}">Sync with ${store[t]}</button>`).join('')}</div>`
+      : '<p class="muted">Connect Google or Microsoft below, then come back here to keep every device in sync. Your data is stored privately in your own Google Drive or OneDrive, for free.</p>';
+
   openDialog('Connections', `
-    <p class="muted">Connect the apps you use. Everything is read-only and stays on this device. Nothing is sent to any server other than Google or Microsoft themselves.</p>
+    <p class="muted">Connect the apps you use. Your data only travels between this device and the services you connect. There is no other server.</p>
 
     <section class="conn">
-      <header><span class="logo g">G</span><div><h3>Google</h3><p class="muted">Gmail and Google Calendar</p></div></header>
-      <p>${statusLine('google')}</p>
-      ${c.google ? `<div class="actions left"><button class="btn" data-act="reconnect" data-v="google">Reconnect</button><button class="btn danger" data-act="disconnect" data-v="google">Disconnect</button></div>` : `
-        <label>Google OAuth Client ID<input data-setting="googleClientId" value="${esc(s.settings.googleClientId)}" placeholder="1234-abc.apps.googleusercontent.com"></label>
-        <div class="actions left"><button class="btn primary" data-act="connect" data-v="google">Connect Google</button></div>
-        <details><summary>How do I get a Client ID? (5 minutes, free)</summary><ol>
-          <li>Open <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Google Cloud Console → Credentials</a> and create a project.</li>
-          <li>Enable the <b>Gmail API</b> and <b>Google Calendar API</b> under “APIs &amp; Services → Library”.</li>
-          <li>Under “OAuth consent screen”, choose External and add your own email as a test user.</li>
-          <li>Create credentials → OAuth client ID → <b>Web application</b>. Add <code>${esc(location.origin)}</code> as an Authorized JavaScript origin.</li>
-          <li>Copy the Client ID and paste it above.</li></ol></details>`}
+      <header><span class="logo s">⇅</span><div><h3>Sync across devices</h3><p class="muted">Phone, tablet and computers stay identical</p></div></header>
+      ${syncCard}
     </section>
 
     <section class="conn">
-      <header><span class="logo m">O</span><div><h3>Microsoft</h3><p class="muted">Outlook, Hotmail, Live and Microsoft 365 mail and calendar</p></div></header>
+      <header><span class="logo g">G</span><div><h3>Google</h3><p class="muted">Gmail, Google Calendar and Google Tasks</p></div></header>
+      <p>${statusLine('google')}</p>
+      ${oldGoogle ? '<p class="note">Reconnect once to add Google Tasks and device sync.</p>' : ''}
+      ${c.google ? `<div class="actions left"><button class="btn" data-act="reconnect" data-v="google">Reconnect</button><button class="btn danger" data-act="disconnect" data-v="google">Disconnect</button></div>` : `
+        <label>Google OAuth Client ID<input data-setting="googleClientId" value="${esc(s.settings.googleClientId)}" placeholder="1234-abc.apps.googleusercontent.com"></label>
+        <div class="actions left"><button class="btn primary" data-act="connect" data-v="google">Connect Google</button></div>`}
+      <details><summary>How do I get a Client ID? (5 minutes, free)</summary><ol>
+        <li>Open <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Google Cloud Console → Credentials</a> and create a project.</li>
+        <li>Under “APIs &amp; Services → Library”, enable <b>Gmail API</b>, <b>Google Calendar API</b>, <b>Google Tasks API</b> and <b>Google Drive API</b>.</li>
+        <li>Under “OAuth consent screen”, choose External and add your own email as a test user.</li>
+        <li>Create credentials → OAuth client ID → <b>Web application</b>. Add <code>${esc(location.origin)}</code> as an Authorized JavaScript origin.</li>
+        <li>Copy the Client ID and paste it above. Use the same Client ID on all your devices.</li></ol>
+        <p class="muted">Google sign-ins in a web app last one hour. After that the dashboard renews it the next time you tap the page.</p></details>
+    </section>
+
+    <section class="conn">
+      <header><span class="logo m">O</span><div><h3>Microsoft</h3><p class="muted">Outlook / Hotmail / Microsoft 365 mail and calendar, and Microsoft To Do</p></div></header>
       <p>${statusLine('microsoft')}</p>
-      ${c.microsoft ? `<div class="actions left"><button class="btn" data-act="reconnect" data-v="microsoft">Reconnect</button><button class="btn danger" data-act="disconnect" data-v="microsoft">Disconnect</button></div>` : `
+      ${c.microsoft ? `<div class="actions left"><button class="btn" data-act="reconnect-ms">Reconnect</button><button class="btn danger" data-act="disconnect" data-v="microsoft">Disconnect</button></div>` : `
         <label>Application (client) ID<input data-setting="msClientId" value="${esc(s.settings.msClientId)}" placeholder="00000000-0000-0000-0000-000000000000"></label>
-        <div class="actions left"><button class="btn primary" data-act="connect" data-v="microsoft">Connect Outlook</button></div>
-        <details><summary>How do I get an Application ID? (5 minutes, free)</summary><ol>
-          <li>Open <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener">Microsoft Entra → App registrations</a> and choose New registration.</li>
-          <li>Supported account types: <b>Accounts in any organizational directory and personal Microsoft accounts</b>.</li>
-          <li>Redirect URI: platform <b>Single-page application (SPA)</b>, value <code>${esc(location.origin + location.pathname)}</code>.</li>
-          <li>Copy the Application (client) ID and paste it above.</li></ol></details>`}
+        <div class="actions left"><button class="btn primary" data-act="connect" data-v="microsoft">Connect Microsoft</button></div>`}
+      <details><summary>How do I get an Application ID? (5 minutes, free)</summary><ol>
+        <li>Open <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener">Microsoft Entra → App registrations</a> and choose New registration.</li>
+        <li>Supported account types: <b>Accounts in any organizational directory and personal Microsoft accounts</b>.</li>
+        <li>Redirect URI: platform <b>Single-page application (SPA)</b>, value <code>${esc(location.origin + location.pathname)}</code>.</li>
+        <li>Copy the Application (client) ID and paste it above. Permissions are requested when you sign in.</li></ol></details>
+    </section>
+
+    <section class="conn">
+      <header><span class="logo r">✓</span><div><h3>Apple Reminders</h3><p class="muted">Through a free Apple Shortcut on your iPhone, iPad or Mac</p></div></header>
+      <p>${s.apple.items.length ? `<span class="ok">${s.apple.items.length} reminders imported</span> <span class="muted">· ${esc(fmtDay(s.apple.updated, { month: 'short', day: 'numeric' }))} ${esc(fmtTime(s.apple.updated))}</span>` : '<span class="muted">Not set up</span>'}</p>
+      <div class="actions left"><button class="btn primary" data-act="apple-paste">Paste reminders from Shortcut</button>${s.apple.items.length ? '<button class="btn danger" data-act="apple-clear">Remove</button>' : ''}</div>
+      <details><summary>Set up the Shortcut (one time, about 3 minutes)</summary>
+        <p class="muted">Apple doesn't let websites read Reminders, so a Shortcut hands them over. Run it whenever you want to refresh.</p><ol>
+        <li>Open the <b>Shortcuts</b> app → <b>+</b> → name it “Reminders to Dashboard”.</li>
+        <li>Add <b>Find Reminders</b>. Tap “Add Filter” → <b>Is Completed</b> is <b>false</b>.</li>
+        <li>Add <b>Repeat with Each</b>.</li>
+        <li>Inside the repeat, add <b>Text</b> and fill it with: <code>Repeat Item·Title | Repeat Item·Due Date | Repeat Item·List | Repeat Item·Priority</code>. Tap each variable to pick the property. For Due Date, choose Date Format <b>ISO 8601</b>.</li>
+        <li>After “End Repeat”, add <b>Combine Text</b> (Repeat Results, New Lines), then <b>Copy to Clipboard</b>.</li>
+        <li>Run it, open the dashboard and tap <b>Paste reminders from Shortcut</b>.</li></ol>
+        <p class="muted">On a Mac, you can instead end with <b>URL Encode</b> and <b>Open URLs</b> using <code>${esc(location.origin + location.pathname)}#reminders=</code> followed by the encoded text. It imports automatically.</p>
+        <p class="muted">Ticking an Apple reminder off here hides it on all your devices. Tick it off in Reminders too, because websites can't change Apple reminders.</p></details>
+      <details><summary>Or paste the list by hand</summary>
+        <form data-form="apple" class="stack"><textarea name="text" rows="4" placeholder="Buy groceries | 2026-12-22 | Personal | High"></textarea><div class="actions left"><button class="btn">Import</button></div></form></details>
     </section>
 
     <section class="conn">
       <header><span class="logo a"></span><div><h3>Apple Calendar and other calendars</h3><p class="muted">iCloud, Canvas, school or team calendars, or any .ics link or file</p></div></header>
-      <ul class="list">${c.ics.map((f) => `<li><span class="bar" style="background:${esc(f.color)}"></span><div class="grow"><div class="title">${esc(f.name)}</div>
+      <ul class="list">${s.ics.map((f) => `<li><span class="bar" style="background:${esc(f.color)}"></span><div class="grow"><div class="title">${esc(f.name)}</div>
         <div class="meta">${f.url ? '<span>Live link</span>' : '<span>Imported file</span>'} ${syncStatus[`ics:${f.id}`]?.error ? `<span class="bad">${esc(syncStatus[`ics:${f.id}`].error)}</span>` : ''}</div></div>
-        <button class="icon" data-act="del-feed" data-id="${f.id}" aria-label="Remove calendar">✕</button></li>`).join('')}</ul>
+        <button class="icon" data-act="del-feed" data-id="${esc(f.id)}" aria-label="Remove calendar">✕</button></li>`).join('')}</ul>
       <form data-form="feed" class="stack">
         <div class="row2"><label>Name<input name="name" placeholder="iCloud – Personal" required></label><label>Color<input name="color" type="color" value="#3e63dd"></label></div>
         <label>Calendar link (webcal:// or https://…ics)<input name="url" placeholder="webcal://p01-caldav.icloud.com/published/2/…"></label>
@@ -453,9 +590,36 @@ const actions = {
   close: () => dlg().close(),
   'filter-tasks': (el) => { ui.taskFilter = el.dataset.v; if (S().hidden.includes('tasks')) toast('The Tasks widget is hidden. Turn it on in Customize.'); $('#w-tasks')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
   'show-done': (el) => { ui.showDone = el.checked; },
-  'toggle-task': (el) => update((s) => { const t = s.tasks.find((x) => x.id === el.dataset.id); t.done = el.checked; syncReminderForTask(s, t); }),
+  'toggle-task': (el) => {
+    const ext = externalTasks().find((x) => x.id === el.dataset.id);
+    if (ext) {
+      completeExternal(ext).then(() => toast(ext.source === 'apple' ? `Done. Also tick it off in Reminders, since Apple doesn't let websites change reminders.` : `Marked done in ${SOURCE_LABEL[ext.source]}`))
+        .catch((err) => { toast(err.message, 'bad'); render(); });
+      return;
+    }
+    update((s) => { const t = s.tasks.find((x) => x.id === el.dataset.id); if (!t) return; t.done = el.checked; syncReminderForTask(s, t); });
+  },
   'del-task': (el) => update((s) => { s.tasks = s.tasks.filter((x) => x.id !== el.dataset.id); s.reminders = s.reminders.filter((r) => r.taskId !== el.dataset.id); }),
-  'edit-task': (el) => taskDialog(getState().tasks.find((x) => x.id === el.dataset.id)),
+  'edit-task': (el) => {
+    const t = getState().tasks.find((x) => x.id === el.dataset.id);
+    if (t) return taskDialog(t);
+    const ext = externalTasks().find((x) => x.id === el.dataset.id);
+    if (ext && safeUrl(ext.link)) window.open(ext.link, '_blank', 'noopener');
+    else if (ext) toast(`Edit this one in ${SOURCE_LABEL[ext.source]}.`);
+  },
+  'view': (el) => update((s) => { s.settings.view = el.dataset.v; }),
+  'cloud-sync': () => { cloudSync().then(() => toast(getState().cloud.error ? getState().cloud.error : 'Devices in sync', getState().cloud.error ? 'bad' : '')); },
+  'apple-clear': () => { apple.clear(); connectionsDialog(); },
+  'apple-paste': async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      const n = apple.import(text);
+      toast(n ? `Imported ${n} reminders` : 'The clipboard has no reminders. Run the Shortcut first.', n ? '' : 'bad');
+    } catch { toast('Your browser blocked reading the clipboard. Use “Or paste the list by hand”.', 'bad'); }
+    connectionsDialog();
+  },
+  'reconnect-ms': () => providers.microsoft.connect().catch((err) => toast(err.message, 'bad')),
+  'copy-link': async (el) => { try { await navigator.clipboard.writeText(el.dataset.v); toast('Copied'); } catch { toast(el.dataset.v); } },
   'new-task': () => taskDialog(),
   'cal-prev': () => { ui.calMonth = new Date(ui.calMonth.getFullYear(), ui.calMonth.getMonth() - 1, 1); },
   'cal-next': () => { ui.calMonth = new Date(ui.calMonth.getFullYear(), ui.calMonth.getMonth() + 1, 1); },
@@ -485,8 +649,9 @@ const actions = {
     try { await providers[el.dataset.v].connect(true); await doSync(); toast('Reconnected'); } catch (err) { toast(err.message, 'bad'); }
   },
   disconnect: (el) => { providers[el.dataset.v].disconnect(); delete syncStatus[el.dataset.v]; connectionsDialog(); },
+  'enable-sync': (el) => { update((s) => { s.settings.syncVia = el.dataset.v; }); connectionsDialog(); cloudSync().then(() => connectionsDialog()); },
   'del-feed': (el) => { icsfeed.remove(el.dataset.id); connectionsDialog(); },
-  sync: () => { if (!hasAnyConnection()) { connectionsDialog(); return; } doSync().then(() => toast('Up to date')); },
+  sync: () => { if (!hasAnyConnection()) { connectionsDialog(); return; } Promise.all([doSync(), cloudSync()]).then(() => toast('Up to date')); },
   'toggle-widget': (el) => update((s) => { s.settings.hidden = el.checked ? s.settings.hidden.filter((w) => w !== el.dataset.v) : [...s.settings.hidden, el.dataset.v]; }),
   'wide-widget': (el) => update((s) => { s.settings.wide = el.checked ? [...s.settings.wide, el.dataset.v] : s.settings.wide.filter((w) => w !== el.dataset.v); }),
   move: (el) => {
@@ -577,6 +742,11 @@ document.addEventListener('submit', async (ev) => {
     form.reset();
     if ('Notification' in window && Notification.permission === 'default') askPermission();
   }
+  if (kind === 'apple') {
+    const n = apple.import(f.text || '');
+    toast(n ? `Imported ${n} reminders` : 'Nothing to import', n ? '' : 'bad');
+    connectionsDialog();
+  }
   if (kind === 'feed') {
     if (!f.url) { toast('Paste a calendar link, or use Import .ics file', 'bad'); return; }
     const btn = form.querySelector('button'); btn.disabled = true; btn.textContent = 'Checking…';
@@ -584,6 +754,12 @@ document.addEventListener('submit', async (ev) => {
   }
   render();
 });
+
+// Google sign-ins expire hourly; the browser only allows a silent renewal during a tap, so use the next one.
+document.addEventListener('click', () => {
+  const p = google.refreshOnGesture();
+  if (p) p.then(() => { doSync(); cloudSync(); }).catch(() => {});
+}, true);
 
 // keyboard: "n" new task, "/" focus quick add
 document.addEventListener('keydown', (ev) => {
@@ -601,7 +777,12 @@ setInterval(render, 30000); // keep clock, "today" and overdue labels fresh
   try {
     if (await providers.microsoft.handleRedirect()) toast('Outlook connected');
   } catch (err) { toast(`Outlook: ${err.message}`, 'bad'); }
+  try {
+    const n = apple.handleLink();
+    if (n !== null) toast(`Imported ${n} Apple reminders`);
+  } catch (err) { toast(err.message, 'bad'); }
   render();
+  startCloudSync((b) => { cloudBusy = b; render(); refreshDialog(); });
   startReminderLoop((title) => toast(`⏰ ${title}`, 'remind'));
   if (hasAnyConnection()) doSync();
   setInterval(() => { if (hasAnyConnection() && !document.hidden) doSync(); }, 10 * 60 * 1000);

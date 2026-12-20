@@ -21,15 +21,20 @@ Open **Connections** in the dashboard. Each card has step-by-step setup.
 
 | App | How it connects | Setup needed |
 |---|---|---|
-| Gmail + Google Calendar | Google sign-in (read-only) | A free Google OAuth Client ID, about 5 minutes |
-| Outlook / Hotmail / Microsoft 365 mail + calendar | Microsoft sign-in (read-only) | A free Microsoft app registration, about 5 minutes |
+| Gmail, Google Calendar, Google Tasks | Google sign-in | A free Google OAuth Client ID, about 5 minutes |
+| Outlook / Hotmail / Microsoft 365 mail + calendar, Microsoft To Do | Microsoft sign-in | A free Microsoft app registration, about 5 minutes |
 | Apple / iCloud Calendar | Public calendar link or .ics file | None |
+| Apple Reminders | A free Apple Shortcut hands them over (Apple offers no web access) | A 3-minute Shortcut, steps in the app |
 | Canvas, school, team or any other calendar | .ics link or file | None |
 
 All data stays on the device in the browser's storage. The dashboard only talks to Google and Microsoft directly, never to any other server.
 
+## Sync across devices
+Turn it on in Connections after connecting Google or Microsoft. Tasks, reminders, events, email rules, calendar links, Apple Reminders and settings are saved as one small file in a private app folder in your own Google Drive or OneDrive, and merged change by change, so edits on two devices never overwrite each other. It's free and no other server is involved.
+
 ## Features
-- **Tasks**: quick add with plain language (`Lab report fri 5pm !high #school`), types (assignment / work / personal), priorities, due dates, overdue tracking, optional reminder when due, filters and sorting.
+- **Today view**: switch to Today at the top for one ranked list of what's happening now, overdue and due tasks, upcoming events, reminders and emails that need a reply, next to today's schedule. The same ranking shows as the "Today's priorities" widget.
+- **Tasks**: your own tasks plus Google Tasks, Microsoft To Do and Apple Reminders in one list. Quick add with plain language (`Lab report fri 5pm !high #school`), types (assignment / work / personal), priorities, due dates, overdue tracking, optional reminder when due, filters and sorting.
 - **Email**: inboxes from every connected account merged, auto-sorted into Action needed, School, Work, Finance, Personal, Social, Updates and Promotions. Sort by importance, date, unread or sender. Change an email's category and a rule is saved so that sender always goes there. "Make task" turns an email into a task and guesses the due date.
 - **Reminders**: one-time or repeating (daily, weekdays, weekly, monthly), with notifications. 📲 saves any reminder to the phone or computer's own calendar with an alert, so it fires even when the dashboard is closed.
 - **Calendar**: month view with every connected calendar plus task due dates, a day agenda, and events you add yourself (optionally saved to your device calendar too).
@@ -37,9 +42,11 @@ All data stays on the device in the browser's storage. The dashboard only talks 
 - Works offline once loaded. Keyboard: `N` new task, `/` jump to quick add.
 
 ## Adding another app later
-Each connection is a small module in `js/integrations/` with `connect()`, `disconnect()` and `sync()` returning `{ emails, events }` in a shared format, registered in `js/sync.js`. Adding Yahoo, Todoist, Notion and so on means writing one more module.
+Each connection is a small module in `js/integrations/` with `connect()`, `disconnect()` and `parts` (`emails`, `events`, `tasks`) that return data in a shared format, registered in `js/sync.js`. Adding Yahoo, Todoist, Notion and so on means writing one more module.
 
 ## Known limits
+- Google sign-ins in web apps last one hour; the dashboard renews it on your next tap. Microsoft sign-ins renew on their own for about a day, then need a Reconnect.
+- Apple reminders ticked off in the dashboard are hidden everywhere but must also be ticked off in Reminders.
 - Notifications while the app is fully closed need a push server, so use 📲 (device calendar) for must-not-miss alerts.
 - iCloud blocks websites from reading calendar links directly. Import the .ics file, or set a CORS proxy in Connections.
 - Repeating events from .ics files support the common patterns (daily, weekly with days, monthly, yearly); time zones in .ics files are read as your local time.

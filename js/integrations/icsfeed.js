@@ -24,20 +24,20 @@ export const icsfeed = {
   id: 'ics',
   name: 'Calendar link or file',
   provides: ['Apple / iCloud Calendar', 'Canvas & school calendars', 'Any .ics feed'],
-  feeds: () => getState().connections.ics,
+  feeds: () => getState().ics,
 
   async addUrl(name, url, color) {
     const feed = { id: uid(), name: name || 'Calendar', url: normalize(url), color };
     await fetchText(feed.url).then((t) => { if (!t.includes('BEGIN:VCALENDAR')) throw new Error('That link is not a calendar (.ics) feed.'); });
-    update((s) => { s.connections.ics.push(feed); });
+    update((s) => { s.ics.push(feed); });
     return feed;
   },
   addFile(name, text, color) {
     if (!text.includes('BEGIN:VCALENDAR')) throw new Error('That file is not a calendar (.ics) file.');
-    update((s) => { s.connections.ics.push({ id: uid(), name, text, color }); });
+    update((s) => { s.ics.push({ id: uid(), name, text, color }); });
   },
   remove(id) {
-    update((s) => { s.connections.ics = s.connections.ics.filter((f) => f.id !== id); delete s.cache.events[`ics:${id}`]; });
+    update((s) => { s.ics = s.ics.filter((f) => f.id !== id); delete s.cache.events[`ics:${id}`]; });
   },
   async syncFeed(feed, { from, to }) {
     const text = feed.text || await fetchText(feed.url);

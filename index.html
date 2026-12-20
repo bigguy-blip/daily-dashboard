@@ -19,7 +19,8 @@
   <header class="top">
     <div class="brand"><img src="icons/icon.svg" alt="" width="28" height="28"><span>Daily Dashboard</span><time id="clock"></time></div>
     <nav>
-      <button class="btn primary" data-act="new-task" title="New task (N)">+ Task</button>
+      <div class="seg" role="group" aria-label="View"><button data-act="view" data-v="dashboard">Dashboard</button><button data-act="view" data-v="today">Today</button></div>
+      <button class="btn primary" data-act="new-task" title="New task (N)" aria-label="New task">+<span class="lbl"> Task</span></button>
       <button class="icon" id="sync" data-act="sync" title="Sync now" aria-label="Sync now">⟳</button>
       <button class="btn" data-act="open-connections" aria-label="Connections"><span aria-hidden="true">🔗</span><span class="lbl">Connections</span></button>
       <button class="icon" data-act="open-customize" title="Customize" aria-label="Customize">⚙︎</button>

@@ -183,12 +183,43 @@ details ol { padding-left: 20px; margin: 8px 0; display: grid; gap: 4px; }
 .toast.remind { background: var(--accent); font-weight: 600; }
 @keyframes pop { from { transform: translateY(10px); opacity: 0; } }
 
+/* view switch */
+.seg { display: inline-flex; background: var(--soft); border-radius: 10px; padding: 3px; }
+.seg button { border: 0; background: transparent; padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 14px; color: var(--muted); }
+.seg button.on { background: var(--card); color: var(--text); box-shadow: var(--shadow); font-weight: 600; }
+.card.full { grid-column: 1 / -1; }
+
+/* priorities */
+.focus li { align-items: center; }
+.focus .ico { font-size: 16px; }
+.focus .bar { align-self: stretch; }
+.badge { flex: none; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--soft); color: var(--muted); white-space: nowrap; }
+.badge.bad { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
+.badge.warn { background: color-mix(in srgb, var(--warn) 15%, transparent); color: var(--warn); }
+.badge.now { background: var(--accent); color: #fff; }
+.more-link { margin-top: 8px; }
+.today-split { display: grid; grid-template-columns: 3fr 2fr; gap: 24px; }
+.today-split .list { max-height: none; }
+.sec { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-bottom: 6px; }
+.timeline .time { width: 70px; flex: none; font-size: 13px; color: var(--muted); padding-top: 2px; }
+.timeline li.past { opacity: .45; }
+@media (max-width: 800px) { .today-split { grid-template-columns: 1fr; } }
+.src { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--soft); color: var(--text); }
+.src.google { background: #4285f422; color: #1a73e8; } .src.microsoft { background: #0078d422; color: #0078d4; } .src.apple { background: #ff950022; color: #c76a00; }
+.logo.s { background: linear-gradient(135deg, var(--accent), #8e4ec6); }
+.logo.r { background: linear-gradient(135deg, #ff9500, #ffcc00); }
+
 /* phones */
 @media (max-width: 600px) {
   .top { padding: 8px 12px; }
   .brand span { display: none; }
   .brand time { margin: 0; font-size: 15px; color: var(--text); }
   nav .lbl { display: none; }
+  nav { gap: 2px; }
+  .seg button { padding: 6px 9px; }
+  .brand img { display: none; }
+  .brand time { white-space: nowrap; }
+  #sync { display: none; }
   #grid { padding: 10px; gap: 10px; }
   .card { padding: 14px; }
   .list { max-height: none; }
