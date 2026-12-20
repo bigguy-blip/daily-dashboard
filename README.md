@@ -1,0 +1,45 @@
+# Daily Dashboard
+
+One customizable page for tasks, email, reminders and your calendar. It's an installable web app (a PWA), so the same app runs on Mac, iPhone, iPad, Windows and Android.
+
+## Try it now
+Open **Dashboard-preview.html** in any browser. Tasks, reminders, the calendar, customization and .ics calendar import all work, and sample email/calendar data is shown. Signing in to Gmail or Outlook needs the hosted version, because Google and Microsoft only allow sign-in from a real web address.
+
+## Host it (free) to use on every device
+This repo is a static site with no build step. Any static host works:
+- **GitHub Pages**: this repo already is set up for it.
+- **Netlify Drop**: drag this folder onto https://app.netlify.com/drop.
+- **Locally**: `npx http-server .` and open http://localhost:8080.
+
+### Install it like an app
+- **iPhone/iPad (Safari)**: Share → Add to Home Screen.
+- **Android (Chrome)**: menu ⋮ → Install app.
+- **Mac/Windows (Chrome or Edge)**: install icon in the address bar. **Mac Safari**: File → Add to Dock.
+
+## Connecting your apps
+Open **Connections** in the dashboard. Each card has step-by-step setup.
+
+| App | How it connects | Setup needed |
+|---|---|---|
+| Gmail + Google Calendar | Google sign-in (read-only) | A free Google OAuth Client ID, about 5 minutes |
+| Outlook / Hotmail / Microsoft 365 mail + calendar | Microsoft sign-in (read-only) | A free Microsoft app registration, about 5 minutes |
+| Apple / iCloud Calendar | Public calendar link or .ics file | None |
+| Canvas, school, team or any other calendar | .ics link or file | None |
+
+All data stays on the device in the browser's storage. The dashboard only talks to Google and Microsoft directly, never to any other server.
+
+## Features
+- **Tasks**: quick add with plain language (`Lab report fri 5pm !high #school`), types (assignment / work / personal), priorities, due dates, overdue tracking, optional reminder when due, filters and sorting.
+- **Email**: inboxes from every connected account merged, auto-sorted into Action needed, School, Work, Finance, Personal, Social, Updates and Promotions. Sort by importance, date, unread or sender. Change an email's category and a rule is saved so that sender always goes there. "Make task" turns an email into a task and guesses the due date.
+- **Reminders**: one-time or repeating (daily, weekdays, weekly, monthly), with notifications. 📲 saves any reminder to the phone or computer's own calendar with an alert, so it fires even when the dashboard is closed.
+- **Calendar**: month view with every connected calendar plus task due dates, a day agenda, and events you add yourself (optionally saved to your device calendar too).
+- **Customize**: show, hide, reorder and widen widgets; light/dark/auto theme; accent color; week start; 24-hour clock; backup and restore to move data between devices.
+- Works offline once loaded. Keyboard: `N` new task, `/` jump to quick add.
+
+## Adding another app later
+Each connection is a small module in `js/integrations/` with `connect()`, `disconnect()` and `sync()` returning `{ emails, events }` in a shared format, registered in `js/sync.js`. Adding Yahoo, Todoist, Notion and so on means writing one more module.
+
+## Known limits
+- Notifications while the app is fully closed need a push server, so use 📲 (device calendar) for must-not-miss alerts.
+- iCloud blocks websites from reading calendar links directly. Import the .ics file, or set a CORS proxy in Connections.
+- Repeating events from .ics files support the common patterns (daily, weekly with days, monthly, yearly); time zones in .ics files are read as your local time.

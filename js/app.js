@@ -1,0 +1,610 @@
+import { getState, update, subscribe, uid, WIDGETS, exportData, importData, resetAll } from './store.js';
+import { CATEGORIES, classify, priority, guessDue, addDays, isoDate } from './classifier.js';
+import { parseQuickAdd } from './quickadd.js';
+import { buildICS } from './ics.js';
+import { syncAll, syncStatus, providers, allEmails, allRemoteEvents, hasAnyConnection } from './sync.js';
+import { icsfeed } from './integrations/icsfeed.js';
+import { sampleEmails, sampleEvents } from './samples.js';
+import { startReminderLoop, askPermission } from './reminders.js';
+
+// ---------- helpers ----------
+const $ = (sel, root = document) => root.querySelector(sel);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const safeUrl = (u) => (/^https:\/\//i.test(u || '') ? u : '');
+const S = () => getState().settings;
+const ui = { calMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1), calDay: isoDate(new Date()),
+  inboxTab: 'all', inboxSort: 'priority', taskFilter: 'all', taskSort: 'due', showDone: false };
+
+const timeFmt = () => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hour12: !S().clock24 });
+const fmtTime = (d) => timeFmt().format(new Date(d));
+const fmtDay = (d, opts = { weekday: 'short', month: 'short', day: 'numeric' }) => new Intl.DateTimeFormat(undefined, opts).format(new Date(d));
+const sameDay = (a, b) => isoDate(new Date(a)) === isoDate(new Date(b));
+const dayOf = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
+const senderName = (from) => (from.match(/^\s*"?([^"<]+?)"?\s*</)?.[1] || from.replace(/[<>]/g, '')).trim();
+
+function relDue(task) {
+  if (!task.due) return { text: 'No date', cls: '' };
+  const due = dayOf(task.due);
+  const today = dayOf(isoDate(new Date()));
+  const diff = Math.round((due - today) / 864e5);
+  const time = task.time ? ` ${fmtTime(new Date(`${task.due}T${task.time}`))}` : '';
+  if (diff < 0) return { text: `Overdue · ${fmtDay(due, { month: 'short', day: 'numeric' })}`, cls: 'bad' };
+  if (diff === 0) return { text: `Today${time}`, cls: 'warn' };
+  if (diff === 1) return { text: `Tomorrow${time}`, cls: '' };
+  if (diff < 7) return { text: `${fmtDay(due, { weekday: 'long' })}${time}`, cls: '' };
+  return { text: fmtDay(due, { month: 'short', day: 'numeric' }) + time, cls: '' };
+}
+
+function toast(msg, kind = '') {
+  const el = document.createElement('div');
+  el.className = `toast ${kind}`;
+  el.textContent = msg;
+  $('#toasts').appendChild(el);
+  setTimeout(() => el.remove(), 5000);
+}
+
+function download(name, text, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// ---------- data views ----------
+const usingSamples = () => S().showSamples && !hasAnyConnection();
+
+function emails() {
+  const rules = getState().rules;
+  const list = usingSamples() ? sampleEmails() : allEmails();
+  return list.map((e) => {
+    const c = classify(e, rules);
+    const out = { ...e, category: c.category, byRule: c.byRule };
+    out.score = priority(out);
+    return out;
+  });
+}
+
+function events() {
+  const local = getState().events.map((e) => ({ ...e, source: 'local', calendar: 'Dashboard', color: S().accent }));
+  return [...local, ...(usingSamples() ? sampleEvents() : allRemoteEvents())]
+    .sort((a, b) => new Date(a.start) - new Date(b.start));
+}
+
+function eventsOn(day) {
+  const start = dayOf(day), end = addDays(start, 1);
+  return events().filter((e) => new Date(e.start) < end && new Date(e.end || e.start) > start
+    || (!e.allDay && sameDay(e.start, start)));
+}
+
+// ---------- widgets ----------
+const W = {};
+
+W.today = () => {
+  const now = new Date();
+  const h = now.getHours();
+  const greet = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+  const today = isoDate(now);
+  const open = getState().tasks.filter((t) => !t.done);
+  const dueToday = open.filter((t) => t.due === today).length;
+  const overdue = open.filter((t) => t.due && t.due < today).length;
+  const action = emails().filter((e) => e.category === 'action').length;
+  const nextEv = events().find((e) => !e.allDay && new Date(e.start) > now);
+  const nextRem = getState().reminders.filter((r) => !r.done).sort((a, b) => new Date(a.at) - new Date(b.at))[0];
+  return `
+    <div class="greet"><h2>${esc(greet)}${S().name ? `, ${esc(S().name)}` : ''}</h2>
+      <p class="muted">${esc(fmtDay(now, { weekday: 'long', month: 'long', day: 'numeric' }))}</p></div>
+    <div class="stats">
+      <button class="stat" data-act="filter-tasks" data-v="today"><b>${dueToday}</b><span>due today</span></button>
+      <button class="stat ${overdue ? 'bad' : ''}" data-act="filter-tasks" data-v="overdue"><b>${overdue}</b><span>overdue</span></button>
+      <button class="stat ${action ? 'warn' : ''}" data-act="inbox-tab" data-v="action"><b>${action}</b><span>emails need action</span></button>
+    </div>
+    <ul class="mini">
+      <li><span class="ico">📅</span>${nextEv ? `<span><b>${esc(nextEv.title)}</b> <span class="muted">${esc(sameDay(nextEv.start, now) ? fmtTime(nextEv.start) : `${fmtDay(nextEv.start)} ${fmtTime(nextEv.start)}`)}</span></span>` : '<span class="muted">No upcoming events</span>'}</li>
+      <li><span class="ico">⏰</span>${nextRem ? `<span><b>${esc(nextRem.title)}</b> <span class="muted">${esc(fmtDay(nextRem.at))} ${esc(fmtTime(nextRem.at))}</span></span>` : '<span class="muted">No reminders set</span>'}</li>
+    </ul>
+    <form class="quick" data-form="quick-task">
+      <input id="qa-today" name="q" placeholder="Quick add: Essay draft fri 5pm !high #school" autocomplete="off" aria-label="Quick add task">
+      <button class="btn primary">Add</button>
+    </form>`;
+};
+
+W.tasks = () => {
+  const today = isoDate(new Date());
+  let list = getState().tasks.filter((t) => ui.showDone || !t.done);
+  if (ui.taskFilter === 'today') list = list.filter((t) => t.due === today);
+  else if (ui.taskFilter === 'overdue') list = list.filter((t) => t.due && t.due < today && !t.done);
+  else if (ui.taskFilter !== 'all') list = list.filter((t) => t.category === ui.taskFilter);
+  list.sort((a, b) => (a.done - b.done)
+    || (ui.taskSort === 'priority' ? b.priority - a.priority : 0)
+    || ((a.due || '9999') + (a.time || '')).localeCompare((b.due || '9999') + (b.time || ''))
+    || b.priority - a.priority);
+  const chips = [['all', 'All'], ['assignment', 'Assignments'], ['work', 'Work'], ['personal', 'Personal'], ['today', 'Today'], ['overdue', 'Overdue']];
+  return `
+    <form class="quick" data-form="quick-task">
+      <input id="qa-tasks" name="q" placeholder="Add a task… try “Lab report fri !high #school”" autocomplete="off" aria-label="Add task">
+      <button class="btn primary">Add</button>
+    </form>
+    <div class="toolbar">
+      <div class="chips">${chips.map(([v, l]) => `<button class="chip ${ui.taskFilter === v ? 'on' : ''}" data-act="filter-tasks" data-v="${v}">${l}</button>`).join('')}</div>
+      <div class="row">
+        <select data-act="task-sort" aria-label="Sort tasks"><option value="due" ${ui.taskSort === 'due' ? 'selected' : ''}>By due date</option><option value="priority" ${ui.taskSort === 'priority' ? 'selected' : ''}>By priority</option></select>
+        <label class="check"><input type="checkbox" data-act="show-done" ${ui.showDone ? 'checked' : ''}> Done</label>
+      </div>
+    </div>
+    <ul class="list tasks">
+      ${list.map((t) => { const d = relDue(t); return `
+        <li class="${t.done ? 'done' : ''}">
+          <input type="checkbox" data-act="toggle-task" data-id="${t.id}" ${t.done ? 'checked' : ''} aria-label="Mark done">
+          <div class="grow" data-act="edit-task" data-id="${t.id}">
+            <div class="title"><span class="pri p${t.priority}" title="Priority"></span>${esc(t.title)}</div>
+            <div class="meta"><span class="due ${d.cls}">${esc(d.text)}</span><span class="tag ${t.category}">${esc({ assignment: 'Assignment', work: 'Work', personal: 'Personal' }[t.category])}</span>${t.source ? '<span class="muted">from email</span>' : ''}</div>
+          </div>
+          <button class="icon" data-act="del-task" data-id="${t.id}" aria-label="Delete task">✕</button>
+        </li>`; }).join('') || '<li class="empty">Nothing here. Add a task above.</li>'}
+    </ul>`;
+};
+
+W.calendar = () => {
+  const m = ui.calMonth;
+  const ws = S().weekStart;
+  const first = addDays(m, -((m.getDay() - ws + 7) % 7));
+  const today = isoDate(new Date());
+  const tasks = getState().tasks.filter((t) => !t.done && t.due);
+  const dows = [...Array(7)].map((_, i) => fmtDay(addDays(first, i), { weekday: 'narrow' }));
+  let cells = '';
+  for (let i = 0; i < 42; i++) {
+    const d = addDays(first, i);
+    const iso = isoDate(d);
+    if (i === 35 && d.getMonth() !== m.getMonth()) break;
+    const evs = eventsOn(iso);
+    const tcount = tasks.filter((t) => t.due === iso).length;
+    cells += `<button class="day ${d.getMonth() !== m.getMonth() ? 'out' : ''} ${iso === today ? 'today' : ''} ${iso === ui.calDay ? 'sel' : ''}" data-act="cal-day" data-v="${iso}">
+      <span class="n">${d.getDate()}</span>
+      <span class="pills">${evs.slice(0, 2).map((e) => `<span class="pill" style="--c:${esc(e.color || 'var(--accent)')}">${esc(e.title)}</span>`).join('')}${evs.length > 2 ? `<span class="more">+${evs.length - 2}</span>` : ''}</span>
+      <span class="dots">${evs.slice(0, 3).map((e) => `<i style="background:${esc(e.color || 'var(--accent)')}"></i>`).join('')}${tcount ? '<i class="t"></i>' : ''}</span>
+    </button>`;
+  }
+  const dayEvents = eventsOn(ui.calDay);
+  const dayTasks = tasks.filter((t) => t.due === ui.calDay);
+  return `
+    <div class="calhead">
+      <button class="icon" data-act="cal-prev" aria-label="Previous month">‹</button>
+      <h3>${esc(fmtDay(m, { month: 'long', year: 'numeric' }))}</h3>
+      <button class="icon" data-act="cal-next" aria-label="Next month">›</button>
+      <button class="btn small" data-act="cal-today">Today</button>
+      <button class="btn small primary" data-act="new-event">+ Event</button>
+    </div>
+    <div class="cal"><div class="dow">${dows.map((d) => `<span>${esc(d)}</span>`).join('')}</div><div class="grid">${cells}</div></div>
+    <div class="agenda">
+      <h4>${esc(fmtDay(dayOf(ui.calDay), { weekday: 'long', month: 'long', day: 'numeric' }))}</h4>
+      <ul class="list">
+        ${dayEvents.map((e) => `<li><span class="bar" style="background:${esc(e.color || 'var(--accent)')}"></span><div class="grow">
+          <div class="title">${safeUrl(e.link) ? `<a href="${esc(e.link)}" target="_blank" rel="noopener">${esc(e.title)}</a>` : esc(e.title)}</div>
+          <div class="meta"><span>${e.allDay ? 'All day' : `${esc(fmtTime(e.start))} – ${esc(fmtTime(e.end || e.start))}`}</span>${e.location ? `<span>${esc(e.location)}</span>` : ''}<span class="muted">${esc(e.calendar || '')}</span></div></div>
+          ${e.source === 'local' ? `<button class="icon" data-act="del-event" data-id="${esc(e.id)}" aria-label="Delete event">✕</button>` : ''}</li>`).join('')}
+        ${dayTasks.map((t) => `<li><span class="bar task"></span><div class="grow"><div class="title">☐ ${esc(t.title)}</div><div class="meta"><span>Task due${t.time ? ` ${esc(fmtTime(new Date(`${t.due}T${t.time}`)))}` : ''}</span></div></div></li>`).join('')}
+        ${!dayEvents.length && !dayTasks.length ? '<li class="empty">Nothing scheduled.</li>' : ''}
+      </ul>
+    </div>`;
+};
+
+W.inbox = () => {
+  const all = emails();
+  const counts = {};
+  all.forEach((e) => { counts[e.category] = (counts[e.category] || 0) + 1; });
+  let list = ui.inboxTab === 'all' ? all : all.filter((e) => e.category === ui.inboxTab);
+  const sorters = {
+    priority: (a, b) => b.score - a.score || new Date(b.date) - new Date(a.date),
+    newest: (a, b) => new Date(b.date) - new Date(a.date),
+    oldest: (a, b) => new Date(a.date) - new Date(b.date),
+    sender: (a, b) => senderName(a.from).localeCompare(senderName(b.from)),
+    unread: (a, b) => b.unread - a.unread || new Date(b.date) - new Date(a.date),
+  };
+  list = list.sort(sorters[ui.inboxSort]);
+  const sources = Object.entries(syncStatus).filter(([k]) => k === 'google' || k === 'microsoft');
+  const tabs = [['all', 'All', all.length], ...Object.entries(CATEGORIES).filter(([k]) => counts[k]).map(([k, c]) => [k, c.label, counts[k]])];
+  const conn = getState().connections;
+  return `
+    ${!usingSamples() && !conn.google && !conn.microsoft ? '<p class="note">Connect Gmail or Outlook to sort your email here. <button class="link" data-act="open-connections">Connect</button></p>' : ''}
+    ${sources.filter(([, s]) => s.error).map(([k, s]) => `<p class="note bad">${esc(providers[k].name)}: ${esc(s.error)} ${s.reconnect ? `<button class="link" data-act="reconnect" data-v="${k}">Reconnect</button>` : ''}</p>`).join('')}
+    <div class="toolbar">
+      <div class="chips scroll">${tabs.map(([k, l, n]) => `<button class="chip ${ui.inboxTab === k ? 'on' : ''}" data-act="inbox-tab" data-v="${k}" ${CATEGORIES[k] ? `style="--c:${CATEGORIES[k].color}"` : ''}>${esc(l)} <small>${n}</small></button>`).join('')}</div>
+      <select data-act="inbox-sort" aria-label="Sort emails">
+        ${[['priority', 'Most important'], ['newest', 'Newest'], ['oldest', 'Oldest'], ['unread', 'Unread first'], ['sender', 'Sender A–Z']].map(([v, l]) => `<option value="${v}" ${ui.inboxSort === v ? 'selected' : ''}>${l}</option>`).join('')}
+      </select>
+    </div>
+    <ul class="list mail">
+      ${list.map((e) => `<li class="${e.unread ? 'unread' : ''}">
+        <div class="grow">
+          <div class="mtop"><b>${esc(senderName(e.from))}</b><span class="muted">${esc(sameDay(e.date, new Date()) ? fmtTime(e.date) : fmtDay(e.date, { month: 'short', day: 'numeric' }))}</span></div>
+          <div class="title">${safeUrl(e.link) ? `<a href="${esc(e.link)}" target="_blank" rel="noopener">${esc(e.subject)}</a>` : esc(e.subject)}</div>
+          <div class="snip">${esc(e.snippet)}</div>
+          <div class="meta">
+            <select class="cat" style="--c:${CATEGORIES[e.category].color}" data-act="recat" data-from="${esc(e.from)}" aria-label="Category">
+              ${Object.entries(CATEGORIES).map(([k, c]) => `<option value="${k}" ${k === e.category ? 'selected' : ''}>${c.label}</option>`).join('')}
+            </select>
+            ${e.byRule ? '<span class="muted">your rule</span>' : ''}
+            <button class="link" data-act="mail-task" data-id="${esc(e.id)}">Make task</button>
+          </div>
+        </div></li>`).join('') || '<li class="empty">No emails in this category.</li>'}
+    </ul>`;
+};
+
+W.reminders = () => {
+  const list = getState().reminders.filter((r) => !r.done).sort((a, b) => new Date(a.at) - new Date(b.at));
+  const perm = 'Notification' in window ? Notification.permission : 'unsupported';
+  const def = new Date(Date.now() + 36e5); def.setMinutes(0, 0, 0);
+  const local = `${isoDate(def)}T${String(def.getHours()).padStart(2, '0')}:00`;
+  return `
+    ${perm === 'default' ? '<p class="note">Turn on notifications so reminders can alert you. <button class="link" data-act="notif">Turn on</button></p>' : ''}
+    ${perm === 'denied' ? '<p class="note">Notifications are blocked for this site, so reminders show inside the dashboard only. Use “Add to my calendar” for alerts when the app is closed.</p>' : ''}
+    <form class="remform" data-form="reminder">
+      <input name="title" placeholder="Remind me to…" required aria-label="Reminder">
+      <input name="at" type="datetime-local" value="${local}" required aria-label="When">
+      <select name="repeat" aria-label="Repeat"><option value="none">Once</option><option value="daily">Daily</option><option value="weekdays">Weekdays</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select>
+      <button class="btn primary">Add</button>
+    </form>
+    <ul class="list">
+      ${list.map((r) => `<li><span class="ico">⏰</span><div class="grow"><div class="title">${esc(r.title)}</div>
+        <div class="meta"><span>${esc(fmtDay(r.at))} ${esc(fmtTime(r.at))}</span>${r.repeat !== 'none' ? `<span class="tag">${esc(r.repeat)}</span>` : ''}</div></div>
+        <button class="icon" data-act="rem-ics" data-id="${r.id}" title="Add to my phone or computer calendar" aria-label="Add to my calendar">📲</button>
+        <button class="icon" data-act="del-rem" data-id="${r.id}" aria-label="Delete reminder">✕</button></li>`).join('') || '<li class="empty">No reminders yet.</li>'}
+    </ul>`;
+};
+
+// ---------- render ----------
+let raf;
+function render() {
+  cancelAnimationFrame(raf);
+  raf = requestAnimationFrame(doRender);
+}
+function doRender() {
+  const s = S();
+  document.documentElement.dataset.theme = s.theme;
+  document.documentElement.style.setProperty('--accent', s.accent);
+  $('meta[name="theme-color"]').content = s.accent;
+  $('#clock').textContent = fmtTime(new Date());
+
+  const banner = $('#banner');
+  banner.hidden = !usingSamples();
+
+  const grid = $('#grid');
+  const visible = s.order.filter((w) => !s.hidden.includes(w));
+  // keep the cards in the configured order
+  for (const id of visible) {
+    let card = $(`#w-${id}`);
+    if (!card) {
+      card = document.createElement('section');
+      card.id = `w-${id}`;
+      card.className = 'card';
+      card.innerHTML = `<header><h2>${esc(WIDGETS[id])}</h2><div class="hdr-extra"></div></header><div class="body"></div>`;
+    }
+    grid.appendChild(card);
+    card.classList.toggle('wide', s.wide.includes(id));
+    const html = W[id]();
+    const body = card.querySelector('.body');
+    if (body._html !== html) {
+      const active = document.activeElement;
+      const keep = active && body.contains(active) && active.id ? { id: active.id, value: active.value, start: active.selectionStart } : null;
+      const scroll = [...body.querySelectorAll('.list')].map((l) => l.scrollTop);
+      body.innerHTML = html;
+      body._html = html;
+      body.querySelectorAll('.list').forEach((l, i) => { l.scrollTop = scroll[i] || 0; });
+      if (keep) { const el = document.getElementById(keep.id); if (el) { el.value = keep.value; el.focus(); try { el.setSelectionRange(keep.start, keep.start); } catch { /* not a text field */ } } }
+    }
+  }
+  [...grid.children].forEach((c) => { if (!visible.includes(c.id.slice(2))) c.remove(); });
+  const busy = Object.values(syncStatus).some((x) => x.busy);
+  $('#sync').classList.toggle('spin', busy);
+}
+
+// ---------- dialogs ----------
+const dlg = () => $('#dlg');
+function openDialog(title, html, onRendered) {
+  $('#dlg-title').textContent = title;
+  $('#dlg-body').innerHTML = html;
+  if (!dlg().open) dlg().showModal();
+  onRendered?.();
+}
+
+function taskDialog(task = {}) {
+  openDialog(task.id ? 'Edit task' : 'New task', `
+    <form data-form="task" data-id="${esc(task.id || '')}" data-source="${esc(task.source || '')}" class="stack">
+      <label>Title<input name="title" value="${esc(task.title || '')}" required></label>
+      <div class="row2"><label>Due date<input name="due" type="date" value="${esc(task.due || '')}"></label>
+      <label>Time<input name="time" type="time" value="${esc(task.time || '')}"></label></div>
+      <div class="row2"><label>Type<select name="category">${['assignment', 'work', 'personal'].map((c) => `<option value="${c}" ${task.category === c ? 'selected' : ''}>${c[0].toUpperCase() + c.slice(1)}</option>`).join('')}</select></label>
+      <label>Priority<select name="priority">${[[3, 'High'], [2, 'Medium'], [1, 'Low']].map(([v, l]) => `<option value="${v}" ${(task.priority || 2) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+      <label>Notes<textarea name="notes" rows="3">${esc(task.notes || '')}</textarea></label>
+      <label class="check"><input type="checkbox" name="remind" ${task.remind ? 'checked' : ''}> Remind me when it is due</label>
+      <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn primary">Save</button></div>
+    </form>`);
+}
+
+function eventDialog() {
+  openDialog('New event', `
+    <form data-form="event" class="stack">
+      <label>Title<input name="title" required></label>
+      <label>Date<input name="date" type="date" value="${esc(ui.calDay)}" required></label>
+      <div class="row2"><label>Starts<input name="start" type="time" value="09:00"></label><label>Ends<input name="end" type="time" value="10:00"></label></div>
+      <label class="check"><input type="checkbox" name="allDay"> All day</label>
+      <label>Location<input name="location"></label>
+      <label class="check"><input type="checkbox" name="ics"> Also save to my phone or computer calendar</label>
+      <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn primary">Save</button></div>
+    </form>`);
+}
+
+function connectionsDialog() {
+  const s = getState();
+  const c = s.connections;
+  const statusLine = (id) => {
+    const st = syncStatus[id] || {};
+    const conn = c[id];
+    if (st.busy) return '<span class="muted">Syncing…</span>';
+    if (st.error) return `<span class="bad">${esc(st.error)}</span>`;
+    if (conn) return `<span class="ok">Connected${conn.email ? ` as ${esc(conn.email)}` : ''}</span>${s.cache.synced[id] ? ` <span class="muted">· synced ${esc(fmtTime(s.cache.synced[id]))}</span>` : ''}`;
+    return '<span class="muted">Not connected</span>';
+  };
+  openDialog('Connections', `
+    <p class="muted">Connect the apps you use. Everything is read-only and stays on this device. Nothing is sent to any server other than Google or Microsoft themselves.</p>
+
+    <section class="conn">
+      <header><span class="logo g">G</span><div><h3>Google</h3><p class="muted">Gmail and Google Calendar</p></div></header>
+      <p>${statusLine('google')}</p>
+      ${c.google ? `<div class="actions left"><button class="btn" data-act="reconnect" data-v="google">Reconnect</button><button class="btn danger" data-act="disconnect" data-v="google">Disconnect</button></div>` : `
+        <label>Google OAuth Client ID<input data-setting="googleClientId" value="${esc(s.settings.googleClientId)}" placeholder="1234-abc.apps.googleusercontent.com"></label>
+        <div class="actions left"><button class="btn primary" data-act="connect" data-v="google">Connect Google</button></div>
+        <details><summary>How do I get a Client ID? (5 minutes, free)</summary><ol>
+          <li>Open <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Google Cloud Console → Credentials</a> and create a project.</li>
+          <li>Enable the <b>Gmail API</b> and <b>Google Calendar API</b> under “APIs &amp; Services → Library”.</li>
+          <li>Under “OAuth consent screen”, choose External and add your own email as a test user.</li>
+          <li>Create credentials → OAuth client ID → <b>Web application</b>. Add <code>${esc(location.origin)}</code> as an Authorized JavaScript origin.</li>
+          <li>Copy the Client ID and paste it above.</li></ol></details>`}
+    </section>
+
+    <section class="conn">
+      <header><span class="logo m">O</span><div><h3>Microsoft</h3><p class="muted">Outlook, Hotmail, Live and Microsoft 365 mail and calendar</p></div></header>
+      <p>${statusLine('microsoft')}</p>
+      ${c.microsoft ? `<div class="actions left"><button class="btn" data-act="reconnect" data-v="microsoft">Reconnect</button><button class="btn danger" data-act="disconnect" data-v="microsoft">Disconnect</button></div>` : `
+        <label>Application (client) ID<input data-setting="msClientId" value="${esc(s.settings.msClientId)}" placeholder="00000000-0000-0000-0000-000000000000"></label>
+        <div class="actions left"><button class="btn primary" data-act="connect" data-v="microsoft">Connect Outlook</button></div>
+        <details><summary>How do I get an Application ID? (5 minutes, free)</summary><ol>
+          <li>Open <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener">Microsoft Entra → App registrations</a> and choose New registration.</li>
+          <li>Supported account types: <b>Accounts in any organizational directory and personal Microsoft accounts</b>.</li>
+          <li>Redirect URI: platform <b>Single-page application (SPA)</b>, value <code>${esc(location.origin + location.pathname)}</code>.</li>
+          <li>Copy the Application (client) ID and paste it above.</li></ol></details>`}
+    </section>
+
+    <section class="conn">
+      <header><span class="logo a"></span><div><h3>Apple Calendar and other calendars</h3><p class="muted">iCloud, Canvas, school or team calendars, or any .ics link or file</p></div></header>
+      <ul class="list">${c.ics.map((f) => `<li><span class="bar" style="background:${esc(f.color)}"></span><div class="grow"><div class="title">${esc(f.name)}</div>
+        <div class="meta">${f.url ? '<span>Live link</span>' : '<span>Imported file</span>'} ${syncStatus[`ics:${f.id}`]?.error ? `<span class="bad">${esc(syncStatus[`ics:${f.id}`].error)}</span>` : ''}</div></div>
+        <button class="icon" data-act="del-feed" data-id="${f.id}" aria-label="Remove calendar">✕</button></li>`).join('')}</ul>
+      <form data-form="feed" class="stack">
+        <div class="row2"><label>Name<input name="name" placeholder="iCloud – Personal" required></label><label>Color<input name="color" type="color" value="#3e63dd"></label></div>
+        <label>Calendar link (webcal:// or https://…ics)<input name="url" placeholder="webcal://p01-caldav.icloud.com/published/2/…"></label>
+        <div class="actions left"><button class="btn primary">Add link</button><label class="btn">Import .ics file<input type="file" accept=".ics,text/calendar" data-act="ics-file" hidden></label></div>
+      </form>
+      <details><summary>Where do I find my Apple Calendar link?</summary><ol>
+        <li><b>iPhone/iPad:</b> Calendar app → Calendars → tap ⓘ next to a calendar → turn on <b>Public Calendar</b> → Share Link → Copy.</li>
+        <li><b>Mac:</b> Calendar app → right-click a calendar → Share Calendar → check <b>Public Calendar</b> → copy the link.</li>
+        <li><b>Canvas:</b> Calendar → “Calendar Feed” at the bottom right.</li>
+        <li><b>Google/Outlook:</b> calendar settings → “Secret address in iCal format” / “Publish calendar → ICS”.</li></ol>
+        <p class="muted">Some hosts, including iCloud, block websites from reading their links directly. If adding a link fails, either import the .ics file, or set a CORS proxy below (for example your own Cloudflare Worker). Use <code>{url}</code> where the link should go.</p>
+        <label>CORS proxy (optional)<input data-setting="corsProxy" value="${esc(s.settings.corsProxy)}" placeholder="https://my-proxy.example.workers.dev/?url={url}"></label></details>
+    </section>`);
+}
+
+function customizeDialog() {
+  const s = getState().settings;
+  openDialog('Customize', `
+    <div class="stack">
+      <div class="row2"><label>Your name<input data-setting="name" value="${esc(s.name)}" placeholder="For the greeting"></label>
+      <label>Theme<select data-setting="theme">${[['auto', 'Match device'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<option value="${v}" ${s.theme === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+      <div class="row2"><label>Accent color<input type="color" data-setting="accent" value="${esc(s.accent)}"></label>
+      <label>Week starts on<select data-setting="weekStart"><option value="0" ${s.weekStart == 0 ? 'selected' : ''}>Sunday</option><option value="1" ${s.weekStart == 1 ? 'selected' : ''}>Monday</option></select></label></div>
+      <label class="check"><input type="checkbox" data-setting="clock24" ${s.clock24 ? 'checked' : ''}> 24-hour clock</label>
+      <label class="check"><input type="checkbox" data-setting="showSamples" ${s.showSamples ? 'checked' : ''}> Show sample data until an account is connected</label>
+    </div>
+    <h3>Widgets</h3>
+    <p class="muted">Show, hide, reorder, and make widgets wide.</p>
+    <ul class="list layout">${s.order.map((w, i) => `<li>
+      <label class="check grow"><input type="checkbox" data-act="toggle-widget" data-v="${w}" ${s.hidden.includes(w) ? '' : 'checked'}> ${esc(WIDGETS[w])}</label>
+      <label class="check"><input type="checkbox" data-act="wide-widget" data-v="${w}" ${s.wide.includes(w) ? 'checked' : ''}> Wide</label>
+      <button class="icon" data-act="move" data-v="${w}" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
+      <button class="icon" data-act="move" data-v="${w}" data-d="1" ${i === s.order.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button></li>`).join('')}</ul>
+    <h3>Email rules</h3>
+    <p class="muted">Rules are created when you change an email's category. They always win over automatic sorting.</p>
+    <ul class="list">${getState().rules.map((r) => `<li><div class="grow">Sender contains <b>${esc(r.contains)}</b> → ${esc(CATEGORIES[r.category]?.label)}</div><button class="icon" data-act="del-rule" data-id="${r.id}" aria-label="Delete rule">✕</button></li>`).join('') || '<li class="empty">No rules yet.</li>'}</ul>
+    <h3>Backup</h3>
+    <div class="actions left"><button class="btn" data-act="export">Export backup</button><label class="btn">Import backup<input type="file" accept=".json,application/json" data-act="import" hidden></label><button class="btn danger" data-act="reset">Reset everything</button></div>
+    <p class="muted">Use a backup to move your tasks, reminders and settings to another device. Account sign-ins are not included.</p>`);
+}
+
+function refreshDialog() {
+  const t = $('#dlg-title').textContent;
+  if (!dlg().open) return;
+  if (t === 'Connections') connectionsDialog();
+  else if (t === 'Customize') customizeDialog();
+}
+
+// ---------- actions ----------
+function addTaskFromQuick(q) {
+  const p = parseQuickAdd(q);
+  if (!p.title) return;
+  update((s) => { s.tasks.push({ id: uid(), title: p.title, due: p.due, time: p.time, category: p.category, priority: p.priority, done: false, created: Date.now() }); });
+  toast(`Added “${p.title}”${p.due ? ` · ${relDue(p).text}` : ''}`);
+}
+
+function syncReminderForTask(s, task) {
+  s.reminders = s.reminders.filter((r) => r.taskId !== task.id);
+  if (task.remind && task.due && !task.done) {
+    const at = new Date(`${task.due}T${task.time || '09:00'}`);
+    if (at > new Date()) s.reminders.push({ id: uid(), taskId: task.id, title: `Due: ${task.title}`, at: at.toISOString(), repeat: 'none', done: false });
+  }
+}
+
+async function doSync() {
+  await syncAll(() => { render(); refreshDialog(); });
+}
+
+const actions = {
+  close: () => dlg().close(),
+  'filter-tasks': (el) => { ui.taskFilter = el.dataset.v; if (S().hidden.includes('tasks')) toast('The Tasks widget is hidden. Turn it on in Customize.'); $('#w-tasks')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+  'show-done': (el) => { ui.showDone = el.checked; },
+  'toggle-task': (el) => update((s) => { const t = s.tasks.find((x) => x.id === el.dataset.id); t.done = el.checked; syncReminderForTask(s, t); }),
+  'del-task': (el) => update((s) => { s.tasks = s.tasks.filter((x) => x.id !== el.dataset.id); s.reminders = s.reminders.filter((r) => r.taskId !== el.dataset.id); }),
+  'edit-task': (el) => taskDialog(getState().tasks.find((x) => x.id === el.dataset.id)),
+  'new-task': () => taskDialog(),
+  'cal-prev': () => { ui.calMonth = new Date(ui.calMonth.getFullYear(), ui.calMonth.getMonth() - 1, 1); },
+  'cal-next': () => { ui.calMonth = new Date(ui.calMonth.getFullYear(), ui.calMonth.getMonth() + 1, 1); },
+  'cal-today': () => { const n = new Date(); ui.calMonth = new Date(n.getFullYear(), n.getMonth(), 1); ui.calDay = isoDate(n); },
+  'cal-day': (el) => { ui.calDay = el.dataset.v; const d = dayOf(el.dataset.v); if (d.getMonth() !== ui.calMonth.getMonth()) ui.calMonth = new Date(d.getFullYear(), d.getMonth(), 1); },
+  'new-event': () => eventDialog(),
+  'del-event': (el) => update((s) => { s.events = s.events.filter((e) => e.id !== el.dataset.id); }),
+  'inbox-tab': (el) => { ui.inboxTab = el.dataset.v; if (el.closest('#w-today')) $('#w-inbox')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+  'mail-task': (el) => {
+    const e = emails().find((x) => x.id === el.dataset.id);
+    taskDialog({ title: e.subject, due: guessDue(`${e.subject} ${e.snippet}`), category: e.category === 'school' ? 'assignment' : e.category === 'work' ? 'work' : 'personal',
+      priority: e.category === 'action' ? 3 : 2, notes: `From ${e.from}${safeUrl(e.link) ? `\n${e.link}` : ''}`, source: 'email' });
+  },
+  notif: async () => { const r = await askPermission(); if (r === 'granted') toast('Notifications on'); render(); },
+  'del-rem': (el) => update((s) => { s.reminders = s.reminders.filter((r) => r.id !== el.dataset.id); }),
+  'rem-ics': (el) => {
+    const r = getState().reminders.find((x) => x.id === el.dataset.id);
+    download(`${r.title.replace(/[^\w\- ]+/g, '').slice(0, 40) || 'reminder'}.ics`, buildICS({ title: r.title, start: r.at, repeat: r.repeat }), 'text/calendar');
+    toast('Open the downloaded file to add it to your calendar with an alert.');
+  },
+  'open-connections': () => connectionsDialog(),
+  'open-customize': () => customizeDialog(),
+  connect: async (el) => {
+    try { await providers[el.dataset.v].connect(); toast('Connected. Syncing…'); connectionsDialog(); await doSync(); } catch (err) { toast(err.message, 'bad'); }
+  },
+  reconnect: async (el) => {
+    try { await providers[el.dataset.v].connect(true); await doSync(); toast('Reconnected'); } catch (err) { toast(err.message, 'bad'); }
+  },
+  disconnect: (el) => { providers[el.dataset.v].disconnect(); delete syncStatus[el.dataset.v]; connectionsDialog(); },
+  'del-feed': (el) => { icsfeed.remove(el.dataset.id); connectionsDialog(); },
+  sync: () => { if (!hasAnyConnection()) { connectionsDialog(); return; } doSync().then(() => toast('Up to date')); },
+  'toggle-widget': (el) => update((s) => { s.settings.hidden = el.checked ? s.settings.hidden.filter((w) => w !== el.dataset.v) : [...s.settings.hidden, el.dataset.v]; }),
+  'wide-widget': (el) => update((s) => { s.settings.wide = el.checked ? [...s.settings.wide, el.dataset.v] : s.settings.wide.filter((w) => w !== el.dataset.v); }),
+  move: (el) => {
+    update((s) => { const o = s.settings.order; const i = o.indexOf(el.dataset.v); const j = i + +el.dataset.d; [o[i], o[j]] = [o[j], o[i]]; });
+    customizeDialog();
+  },
+  'del-rule': (el) => { update((s) => { s.rules = s.rules.filter((r) => r.id !== el.dataset.id); }); customizeDialog(); },
+  export: () => download(`dashboard-backup-${isoDate(new Date())}.json`, exportData(), 'application/json'),
+  reset: () => {
+    if (prompt('Type RESET to erase all tasks, reminders, events, rules and connections on this device.') === 'RESET') { resetAll(); dlg().close(); toast('Dashboard reset'); }
+  },
+};
+
+document.addEventListener('click', (ev) => {
+  const el = ev.target.closest('[data-act]');
+  if (!el || el.tagName === 'SELECT' || (el.tagName === 'INPUT' && el.type === 'file')) return;
+  const fn = actions[el.dataset.act];
+  if (!fn) return;
+  if (el.tagName !== 'INPUT') ev.preventDefault();
+  fn(el);
+  render();
+});
+
+document.addEventListener('change', async (ev) => {
+  const el = ev.target;
+  if (el.dataset.setting) {
+    const key = el.dataset.setting;
+    const v = el.type === 'checkbox' ? el.checked : key === 'weekStart' ? +el.value : el.value;
+    update((s) => { s.settings[key] = v; });
+    return;
+  }
+  const act = el.dataset.act;
+  if (act === 'task-sort') { ui.taskSort = el.value; render(); }
+  if (act === 'inbox-sort') { ui.inboxSort = el.value; render(); }
+  if (act === 'recat') {
+    const addr = (el.dataset.from.match(/<([^>]+)>/)?.[1] || el.dataset.from).toLowerCase().trim();
+    update((s) => { s.rules = s.rules.filter((r) => !(r.field === 'from' && r.contains === addr)); s.rules.push({ id: uid(), field: 'from', contains: addr, category: el.value }); });
+    toast(`Emails from ${addr} will now go to ${CATEGORIES[el.value].label}`);
+  }
+  if (act === 'ics-file' && el.files[0]) {
+    try {
+      const f = el.files[0];
+      const form = el.closest('form');
+      icsfeed.addFile(form.name.value || f.name.replace(/\.ics$/i, ''), await f.text(), form.color.value);
+      toast('Calendar imported'); await doSync(); connectionsDialog();
+    } catch (err) { toast(err.message, 'bad'); }
+  }
+  if (act === 'import' && el.files[0]) {
+    try { importData(await el.files[0].text()); toast('Backup restored'); dlg().close(); } catch (err) { toast(err.message, 'bad'); }
+  }
+});
+// live text settings (name, client ids) save as you type
+document.addEventListener('input', (ev) => {
+  const el = ev.target;
+  if (el.dataset.setting && el.type !== 'checkbox' && el.type !== 'color' && el.tagName !== 'SELECT') update((s) => { s.settings[el.dataset.setting] = el.value; });
+});
+
+document.addEventListener('submit', async (ev) => {
+  const form = ev.target;
+  const kind = form.dataset.form;
+  if (!kind) return;
+  ev.preventDefault();
+  const f = Object.fromEntries(new FormData(form));
+  if (kind === 'quick-task') { addTaskFromQuick(f.q); form.reset(); }
+  if (kind === 'task') {
+    update((s) => {
+      let t = s.tasks.find((x) => x.id === form.dataset.id);
+      if (!t) { t = { id: uid(), done: false, created: Date.now() }; s.tasks.push(t); }
+      Object.assign(t, { title: f.title.trim(), due: f.due, time: f.time, category: f.category, priority: +f.priority, notes: f.notes, remind: !!f.remind });
+      if (form.dataset.source) t.source = form.dataset.source;
+      syncReminderForTask(s, t);
+    });
+    dlg().close();
+  }
+  if (kind === 'event') {
+    const allDay = !!f.allDay;
+    const start = allDay ? dayOf(f.date) : new Date(`${f.date}T${f.start || '09:00'}`);
+    let end = allDay ? addDays(start, 1) : new Date(`${f.date}T${f.end || f.start || '10:00'}`);
+    if (end <= start) end = new Date(+start + 36e5);
+    update((s) => { s.events.push({ id: uid(), title: f.title.trim(), start: start.toISOString(), end: end.toISOString(), allDay, location: f.location }); });
+    if (f.ics) download('event.ics', buildICS({ title: f.title, start, end, allDay, alarmMinutes: 15 }), 'text/calendar');
+    dlg().close();
+  }
+  if (kind === 'reminder') {
+    const at = new Date(f.at);
+    if (at <= new Date() && f.repeat === 'none') { toast('Pick a time in the future', 'bad'); return; }
+    update((s) => { s.reminders.push({ id: uid(), title: f.title.trim(), at: at.toISOString(), repeat: f.repeat, done: false }); });
+    form.reset();
+    if ('Notification' in window && Notification.permission === 'default') askPermission();
+  }
+  if (kind === 'feed') {
+    if (!f.url) { toast('Paste a calendar link, or use Import .ics file', 'bad'); return; }
+    const btn = form.querySelector('button'); btn.disabled = true; btn.textContent = 'Checking…';
+    try { await icsfeed.addUrl(f.name, f.url, f.color); toast('Calendar added'); await doSync(); connectionsDialog(); } catch (err) { toast(err.message, 'bad'); btn.disabled = false; btn.textContent = 'Add link'; }
+  }
+  render();
+});
+
+// keyboard: "n" new task, "/" focus quick add
+document.addEventListener('keydown', (ev) => {
+  if (ev.target.closest('input, textarea, select') || ev.metaKey || ev.ctrlKey || ev.altKey || dlg().open) return;
+  if (ev.key === 'n') { ev.preventDefault(); taskDialog(); }
+  if (ev.key === '/') { ev.preventDefault(); ($('#qa-tasks') || $('#qa-today'))?.focus(); }
+});
+
+// ---------- start ----------
+subscribe(render);
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', render);
+setInterval(render, 30000); // keep clock, "today" and overdue labels fresh
+
+(async () => {
+  try {
+    if (await providers.microsoft.handleRedirect()) toast('Outlook connected');
+  } catch (err) { toast(`Outlook: ${err.message}`, 'bad'); }
+  render();
+  startReminderLoop((title) => toast(`⏰ ${title}`, 'remind'));
+  if (hasAnyConnection()) doSync();
+  setInterval(() => { if (hasAnyConnection() && !document.hidden) doSync(); }, 10 * 60 * 1000);
+})();
+
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});

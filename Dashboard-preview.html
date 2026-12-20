@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Daily Dashboard</title>
+  <meta name="description" content="Tasks, email, reminders and calendar in one customizable dashboard.">
+  <meta name="theme-color" content="#4f6bff">
+  <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj48cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcng9IjExMiIgZmlsbD0iIzRmNmJmZiIvPjxyZWN0IHg9Ijk2IiB5PSI5NiIgd2lkdGg9IjE0OCIgaGVpZ2h0PSIxNDgiIHJ4PSIyOCIgZmlsbD0iI2ZmZiIvPjxyZWN0IHg9IjI2OCIgeT0iOTYiIHdpZHRoPSIxNDgiIGhlaWdodD0iMTQ4IiByeD0iMjgiIGZpbGw9IiNmZmYiIG9wYWNpdHk9Ii43Ii8+PHJlY3QgeD0iOTYiIHk9IjI2OCIgd2lkdGg9IjE0OCIgaGVpZ2h0PSIxNDgiIHJ4PSIyOCIgZmlsbD0iI2ZmZiIgb3BhY2l0eT0iLjciLz48cmVjdCB4PSIyNjgiIHk9IjI2OCIgd2lkdGg9IjE0OCIgaGVpZ2h0PSIxNDgiIHJ4PSIyOCIgZmlsbD0iI2ZmZiIvPjxwYXRoIGQ9Ik0xMzIgMTcwbDI2IDI2IDUyLTU2IiBzdHJva2U9IiM0ZjZiZmYiIHN0cm9rZS13aWR0aD0iMjIiIGZpbGw9Im5vbmUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjwvc3ZnPgo=" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Dashboard">
+  <style>:root {
+  --accent: #4f6bff;
+  --bg: #f4f5f8; --card: #fff; --text: #1b1d22; --muted: #6b7280; --line: #e5e7eb; --soft: #f1f3f7;
+  --bad: #d92d20; --warn: #b54708; --ok: #12805c;
+  --radius: 14px; --shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08);
+  color-scheme: light;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg: #0f1115; --card: #181b21; --text: #e8eaee; --muted: #9aa1ad; --line: #2a2f38; --soft: #22262e; --bad: #ff6b5e; --warn: #f5a524; --ok: #3ccf91; color-scheme: dark; }
+}
+:root[data-theme="dark"] { --bg: #0f1115; --card: #181b21; --text: #e8eaee; --muted: #9aa1ad; --line: #2a2f38; --soft: #22262e; --bad: #ff6b5e; --warn: #f5a524; --ok: #3ccf91; color-scheme: dark; }
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font-size: 15px; line-height: 1.4;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+button, input, select, textarea { font: inherit; color: inherit; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+h2, h3, h4 { margin: 0; }
+code { background: var(--soft); padding: 1px 5px; border-radius: 5px; font-size: .9em; word-break: break-all; }
+.muted { color: var(--muted); }
+.bad { color: var(--bad); } .ok { color: var(--ok); } .warn { color: var(--warn); }
+
+/* header */
+.top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 16px; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 17px; }
+.brand time { font-weight: 500; color: var(--muted); font-size: 14px; margin-left: 4px; }
+nav { display: flex; gap: 6px; align-items: center; }
+#sync.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.banner { margin: 4px 16px 0; padding: 10px 14px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 12%, var(--card)); }
+
+/* buttons & inputs */
+.btn { border: 1px solid var(--line); background: var(--card); padding: 8px 14px; border-radius: 10px; cursor: pointer; min-height: 38px; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.danger { color: var(--bad); }
+.btn.small { padding: 4px 10px; min-height: 32px; font-size: 13px; }
+.btn:disabled { opacity: .6; }
+.icon { border: 0; background: transparent; width: 36px; height: 36px; border-radius: 9px; cursor: pointer; font-size: 17px; color: var(--muted); flex: none; }
+.icon:hover:not(:disabled) { background: var(--soft); color: var(--text); }
+.icon:disabled { opacity: .3; cursor: default; }
+.link { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 0; font-weight: 600; }
+input:not([type=checkbox]):not([type=color]), select, textarea {
+  border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 8px 10px; min-height: 38px; width: 100%; font-size: 16px; /* 16px stops iOS zoom */ }
+input[type=color] { width: 100%; height: 38px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 3px; }
+select { width: auto; }
+input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; flex: none; }
+.check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+
+/* grid */
+#grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 16px; padding: 16px; max-width: 1500px; margin: 0 auto; align-items: start; grid-auto-flow: row dense; }
+@media (min-width: 800px) { .card.wide { grid-column: span 2; } }
+.card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px; min-width: 0; container-type: inline-size; }
+.card > header { display: flex; justify-content: space-between; margin-bottom: 12px; }
+.card > header h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+
+/* shared bits */
+.toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+.row { display: flex; gap: 10px; align-items: center; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chips.scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; flex: 1; min-width: 0; }
+.chip { --c: var(--accent); border: 1px solid var(--line); background: transparent; padding: 4px 11px; border-radius: 999px; cursor: pointer; font-size: 13px; white-space: nowrap; }
+.chip small { color: var(--muted); margin-left: 2px; }
+.chip.on { background: var(--c); border-color: var(--c); color: #fff; }
+.chip.on small { color: #fffc; }
+.quick { display: flex; gap: 8px; }
+.note { background: var(--soft); padding: 8px 12px; border-radius: 10px; margin: 0 0 10px; font-size: 14px; }
+.note.bad { color: var(--bad); }
+
+.list { list-style: none; margin: 0; padding: 0; max-height: 460px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.list > li { display: flex; align-items: flex-start; gap: 10px; padding: 10px 2px; border-top: 1px solid var(--line); }
+.list > li:first-child { border-top: 0; }
+.list .grow { flex: 1; min-width: 0; }
+.list .title { font-weight: 550; overflow-wrap: anywhere; }
+.list .meta { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: 13px; color: var(--muted); margin-top: 3px; }
+.list .empty { color: var(--muted); justify-content: center; padding: 18px; }
+.list .ico { font-size: 18px; line-height: 1.3; }
+.bar { width: 4px; align-self: stretch; border-radius: 4px; flex: none; }
+.bar.task { background: repeating-linear-gradient(45deg, var(--muted), var(--muted) 3px, transparent 3px, transparent 6px); }
+.tag { background: var(--soft); color: var(--text); padding: 1px 8px; border-radius: 999px; font-size: 12px; }
+.tag.assignment { background: #8e4ec622; color: #8e4ec6; } .tag.work { background: #0b8a8a22; color: #0b8a8a; } .tag.personal { background: #d6409f22; color: #d6409f; }
+
+/* today */
+.greet h2 { font-size: 22px; }
+.greet p { margin: 2px 0 12px; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+.stat { border: 0; background: var(--soft); border-radius: 12px; padding: 10px; text-align: left; cursor: pointer; }
+.stat b { display: block; font-size: 24px; }
+.stat span { font-size: 12px; color: var(--muted); }
+.stat.bad b { color: var(--bad); } .stat.warn b { color: var(--warn); }
+.mini { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 6px; }
+.mini li { display: flex; gap: 8px; }
+
+/* tasks */
+.tasks li.done .title { text-decoration: line-through; color: var(--muted); }
+.tasks input[type=checkbox] { margin-top: 2px; width: 20px; height: 20px; }
+.tasks .grow { cursor: pointer; }
+.pri { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: 2px; }
+.pri.p3 { background: var(--bad); } .pri.p2 { background: var(--warn); } .pri.p1 { background: var(--muted); opacity: .5; }
+.due.bad { color: var(--bad); font-weight: 600; } .due.warn { color: var(--warn); font-weight: 600; }
+
+/* calendar */
+.calhead { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
+.calhead h3 { flex: 1; text-align: center; font-size: 16px; }
+.cal .dow, .cal .grid { display: grid; grid-template-columns: repeat(7, 1fr); }
+.cal .dow span { text-align: center; font-size: 12px; color: var(--muted); padding: 4px 0; }
+.cal .grid { gap: 2px; }
+.day { border: 0; background: transparent; border-radius: 9px; min-height: 44px; padding: 4px 2px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }
+.day:hover { background: var(--soft); }
+.day.out { opacity: .4; }
+.day .n { width: 26px; height: 26px; line-height: 26px; border-radius: 50%; font-size: 14px; }
+.day.today .n { background: var(--accent); color: #fff; font-weight: 700; }
+.day.sel { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.dots { display: flex; gap: 2px; height: 5px; }
+.dots i { width: 5px; height: 5px; border-radius: 50%; }
+.dots i.t { background: transparent; border: 1px solid var(--muted); }
+.pills { display: none; width: 100%; flex-direction: column; gap: 2px; }
+.pill { --c: var(--accent); font-size: 11px; text-align: left; padding: 1px 4px; border-radius: 4px; background: color-mix(in srgb, var(--c) 18%, transparent); color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-left: 2px solid var(--c); }
+.more { font-size: 11px; color: var(--muted); text-align: left; padding-left: 4px; }
+@container (min-width: 620px) {
+  .day { min-height: 84px; align-items: stretch; padding: 4px; }
+  .day .n { align-self: flex-end; }
+  .pills { display: flex; } .dots { display: none; }
+}
+.agenda { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
+.agenda h4 { font-size: 14px; margin-bottom: 4px; }
+.agenda .list { max-height: 260px; }
+
+/* inbox */
+.mail li.unread .title { font-weight: 700; }
+.mail li.unread .mtop b::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 6px; vertical-align: 2px; }
+.mail .mtop { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.mail .mtop b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mail .mtop .muted { flex: none; font-size: 12px; }
+.mail .snip { color: var(--muted); font-size: 13px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.mail .title a { color: inherit; }
+select.cat { --c: var(--accent); min-height: 0; padding: 1px 6px; font-size: 12px; border-radius: 999px; border-color: var(--c); color: var(--c); background: color-mix(in srgb, var(--c) 10%, var(--card)); font-weight: 600; }
+
+/* reminders */
+.remform { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-bottom: 8px; }
+.remform input[name=title] { grid-column: 1 / -1; }
+.remform input[type=datetime-local] { grid-column: 1 / -1; }
+.remform select { width: 100%; }
+
+/* dialog */
+dialog { border: 0; border-radius: 18px; padding: 0; width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 40px); background: var(--card); color: var(--text); box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+dialog::backdrop { background: rgba(10,12,16,.45); }
+dialog > header { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--card); z-index: 1; }
+#dlg-body { padding: 16px 18px 20px; }
+#dlg-body h3 { font-size: 15px; margin: 18px 0 4px; }
+#dlg-body .list { max-height: none; }
+.stack { display: grid; gap: 12px; }
+.stack label:not(.check):not(.btn), #dlg-body label:not(.check):not(.btn) { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.actions.left { justify-content: flex-start; }
+.conn { border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-top: 14px; display: grid; gap: 10px; }
+.conn > header { display: flex; gap: 12px; align-items: center; }
+.conn > header p { margin: 0; font-size: 13px; }
+.conn > p { margin: 0; }
+.logo { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; font-weight: 800; color: #fff; font-size: 18px; flex: none; }
+.logo.g { background: linear-gradient(135deg, #4285f4, #34a853 60%, #fbbc05); }
+.logo.m { background: linear-gradient(135deg, #0078d4, #28a8ea); }
+.logo.a { background: linear-gradient(135deg, #ff3b30, #ff9500); }
+.logo.a::after { content: '31'; font-size: 15px; }
+details { font-size: 14px; }
+summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+details ol { padding-left: 20px; margin: 8px 0; display: grid; gap: 4px; }
+.layout li { align-items: center; }
+
+/* toasts */
+#toasts { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: grid; gap: 8px; z-index: 100; width: min(440px, calc(100vw - 24px)); pointer-events: none; }
+.toast { background: #1b1d22; color: #fff; padding: 12px 16px; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.25); animation: pop .2s ease-out; }
+.toast.bad { background: var(--bad); }
+.toast.remind { background: var(--accent); font-weight: 600; }
+@keyframes pop { from { transform: translateY(10px); opacity: 0; } }
+
+/* phones */
+@media (max-width: 600px) {
+  .top { padding: 8px 12px; }
+  .brand span { display: none; }
+  .brand time { margin: 0; font-size: 15px; color: var(--text); }
+  nav .lbl { display: none; }
+  #grid { padding: 10px; gap: 10px; }
+  .card { padding: 14px; }
+  .list { max-height: none; }
+  .row2 { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj48cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcng9IjExMiIgZmlsbD0iIzRmNmJmZiIvPjxyZWN0IHg9Ijk2IiB5PSI5NiIgd2lkdGg9IjE0OCIgaGVpZ2h0PSIxNDgiIHJ4PSIyOCIgZmlsbD0iI2ZmZiIvPjxyZWN0IHg9IjI2OCIgeT0iOTYiIHdpZHRoPSIxNDgiIGhlaWdodD0iMTQ4IiByeD0iMjgiIGZpbGw9IiNmZmYiIG9wYWNpdHk9Ii43Ii8+PHJlY3QgeD0iOTYiIHk9IjI2OCIgd2lkdGg9IjE0OCIgaGVpZ2h0PSIxNDgiIHJ4PSIyOCIgZmlsbD0iI2ZmZiIgb3BhY2l0eT0iLjciLz48cmVjdCB4PSIyNjgiIHk9IjI2OCIgd2lkdGg9IjE0OCIgaGVpZ2h0PSIxNDgiIHJ4PSIyOCIgZmlsbD0iI2ZmZiIvPjxwYXRoIGQ9Ik0xMzIgMTcwbDI2IDI2IDUyLTU2IiBzdHJva2U9IiM0ZjZiZmYiIHN0cm9rZS13aWR0aD0iMjIiIGZpbGw9Im5vbmUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjwvc3ZnPgo=" alt="" width="28" height="28"><span>Daily Dashboard</span><time id="clock"></time></div>
+    <nav>
+      <button class="btn primary" data-act="new-task" title="New task (N)">+ Task</button>
+      <button class="icon" id="sync" data-act="sync" title="Sync now" aria-label="Sync now">⟳</button>
+      <button class="btn" data-act="open-connections" aria-label="Connections"><span aria-hidden="true">🔗</span><span class="lbl">Connections</span></button>
+      <button class="icon" data-act="open-customize" title="Customize" aria-label="Customize">⚙︎</button>
+    </nav>
+  </header>
+  <p id="banner" class="banner" hidden>You're looking at sample email and calendar data. <button class="link" data-act="open-connections">Connect your accounts</button> to see your own.</p>
+  <main id="grid"></main>
+
+  <dialog id="dlg">
+    <header><h2 id="dlg-title"></h2><button class="icon" data-act="close" aria-label="Close">✕</button></header>
+    <div id="dlg-body"></div>
+  </dialog>
+  <div id="toasts" aria-live="polite"></div>
+  <noscript>This dashboard needs JavaScript turned on.</noscript>
+  <script>(()=>{var K="dash.v1",_={today:"Today",tasks:"Tasks",calendar:"Calendar",inbox:"Inbox",reminders:"Reminders"},G=()=>({settings:{name:"",theme:"auto",accent:"#4f6bff",weekStart:0,clock24:!1,showSamples:!0,order:["today","tasks","calendar","inbox","reminders"],hidden:[],wide:["inbox","calendar"],googleClientId:"",msClientId:"",corsProxy:""},tasks:[],reminders:[],events:[],rules:[],connections:{google:null,microsoft:null,ics:[]},cache:{emails:{},events:{},synced:{}}});function pe(e,t){let a={...e,...t};a.settings={...e.settings,...t.settings||{}},a.connections={...e.connections,...t.connections||{}},a.cache={...e.cache,...t.cache||{}};for(let n of Object.keys(_))a.settings.order.includes(n)||a.settings.order.push(n);return a.settings.order=a.settings.order.filter(n=>_[n]),a}var S;try{S=pe(G(),JSON.parse(localStorage.getItem(K)||"{}"))}catch{S=G()}var H=new Set,m=()=>S,fe=e=>H.add(e),me;function h(e){e(S),clearTimeout(me),me=setTimeout(Z,150),H.forEach(t=>t(S))}function Z(){try{localStorage.setItem(K,JSON.stringify(S))}catch{S.cache={emails:{},events:{},synced:{}},localStorage.setItem(K,JSON.stringify(S))}}function ge(){let e=JSON.parse(JSON.stringify(S));return e.connections.google=null,e.connections.microsoft=null,e.cache=G().cache,JSON.stringify(e,null,2)}function he(e){let t=JSON.parse(e);if(typeof t!="object"||!t.settings)throw new Error("Not a dashboard backup file");S=pe(G(),t),Z(),H.forEach(a=>a(S))}function be(){S=G(),Z(),H.forEach(e=>e(S))}var T=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);var I={action:{label:"Action needed",color:"#e5484d",weight:3},school:{label:"School",color:"#8e4ec6",weight:2},work:{label:"Work",color:"#0b8a8a",weight:2},finance:{label:"Finance",color:"#2f9e44",weight:2},personal:{label:"Personal",color:"#d6409f",weight:2},social:{label:"Social",color:"#3e63dd",weight:1},updates:{label:"Updates",color:"#6e7781",weight:1},promos:{label:"Promotions",color:"#f08c00",weight:0}},Be={action:["action required","action needed","please respond","please reply","response needed","asap","urgent","due today","due tomorrow","deadline","overdue","past due","final notice","rsvp","sign by","approval needed","verify your","expires","last chance to submit","reminder:"],school:[".edu","canvas","blackboard","moodle","brightspace","d2l","gradescope","assignment","syllabus","professor","prof.","lecture","course","quiz","exam","midterm","homework","registrar","financial aid","semester","tuition","office hours","class"],work:["meeting","standup","stand-up","project","client","proposal","quarterly","q1","q2","q3","q4","jira","asana","trello","confluence","slack","teams","sprint","deliverable","invoice #","timesheet","payroll","hr","onboarding","performance review","shift","schedule change"],finance:["bank","statement","payment","paid","receipt","transaction","deposit","withdrawal","credit card","paypal","venmo","zelle","cash app","chase","wells fargo","capital one","amex","discover","citi","bill is ready","autopay","balance","tax","irs","401k","invest"],social:["facebook","instagram","linkedin","twitter","x.com","tiktok","snapchat","discord","reddit","pinterest","youtube","tagged you","mentioned you","new follower","friend request","commented on"],promos:["% off","sale","deal","discount","coupon","promo","limited time","free shipping","shop now","new arrivals","exclusive offer","save up to","black friday","cyber monday","clearance","flash sale"],updates:["newsletter","digest","weekly update","your order","has shipped","out for delivery","delivered","tracking","security alert","sign-in","new login","password","subscription","renewal","confirm","no-reply","noreply","do-not-reply","notifications@","updates@"]},ze={CATEGORY_PROMOTIONS:"promos",CATEGORY_SOCIAL:"social",CATEGORY_UPDATES:"updates",CATEGORY_FORUMS:"updates"},X=new Map;function Qe(e){if(!X.has(e)){let t=e.trim().replace(/[.*+?^${}()|[\]\\]/g,"\\$&");X.set(e,new RegExp(`${/^\w/.test(e)?"\\b":""}${t}${/\w$/.test(e.trim())?"\\b":""}`))}return X.get(e)}function ye(e,t){let a=0;for(let n of t)Qe(n).test(e)&&a++;return a}function we(e,t=[]){let a=(e.from||"").toLowerCase(),n=(e.subject||"").toLowerCase(),s=(e.snippet||"").toLowerCase();for(let c of t){let u=c.field==="from"?a:c.field==="subject"?n:`${a} ${n} ${s}`;if(c.contains&&u.includes(c.contains.toLowerCase()))return{category:c.category,byRule:!0}}let r=`${a} ${n} ${s}`,d={};for(let[c,u]of Object.entries(Be))d[c]=ye(`${a} ${n}`,u)*2+ye(s,u);for(let c of e.labels||[]){let u=ze[c];u&&(d[u]+=3)}if(e.important&&(d.action+=1),d.action>=2)return{category:"action"};let o=null,i=0;for(let[c,u]of Object.entries(d))u>i&&(o=c,i=u);return o||(o=/no-?reply|notification/.test(a)?"updates":"personal"),{category:o}}function ve(e){return(I[e.category]?.weight??1)+(e.unread?.5:0)+(e.important?.5:0)}function $e(e){let t=e.toLowerCase(),a=new Date,n=["sunday","monday","tuesday","wednesday","thursday","friday","saturday"];if(/\btoday\b|\btonight\b/.test(t))return v(a);if(/\btomorrow\b/.test(t))return v($(a,1));let s=t.match(/(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/);if(s){let r=s[3]?+s[3]:a.getFullYear();r<100&&(r+=2e3);let d=new Date(r,+s[1]-1,+s[2]);if(!s[3]&&d<$(a,-1)&&d.setFullYear(r+1),!isNaN(d))return v(d)}for(let r=0;r<7;r++)if(t.includes(n[r])){let d=(r-a.getDay()+7)%7||7;return v($(a,d))}return""}var $=(e,t)=>{let a=new Date(e);return a.setDate(a.getDate()+t),a},v=e=>`${e.getFullYear()}-${String(e.getMonth()+1).padStart(2,"0")}-${String(e.getDate()).padStart(2,"0")}`;var Je=["sun","mon","tue","wed","thu","fri","sat"],Ke={school:"assignment",class:"assignment",assignment:"assignment",hw:"assignment",work:"work",job:"work",personal:"personal",home:"personal"};function ke(e){let t=` ${e} `,a=new Date,n="",s="",r=2,d="personal";return t=t.replace(/\s!(high|urgent|h|1)\b/i,()=>(r=3," ")).replace(/\s!(low|l|3)\b/i,()=>(r=1," ")).replace(/\s!(med|medium|m|2)\b/i,()=>(r=2," ")),t=t.replace(/\s#(\w+)/g,(o,i)=>(d=Ke[i.toLowerCase()]||d," ")),t=t.replace(/\s(?:at\s)?(\d{1,2})(?::(\d{2}))?\s?(am|pm)\b/i,(o,i,c,u)=>{let g=+i%12;return u.toLowerCase()==="pm"&&(g+=12),s=`${String(g).padStart(2,"0")}:${c||"00"}`," "}),t=t.replace(/\s(?:due\s|by\s|on\s)?(today|tonight|tomorrow|tmrw)\b/i,(o,i)=>(n=v(/tom|tmrw/i.test(i)?$(a,1):a)," ")),t=t.replace(/\s(?:due\s|by\s|on\s)?(\d{4}-\d{2}-\d{2})\b/,(o,i)=>(n=i," ")),t=t.replace(/\s(?:due\s|by\s|on\s)?(\d{1,2})\/(\d{1,2})\b/,(o,i,c)=>{let u=new Date(a.getFullYear(),+i-1,+c);return u<$(a,-1)&&u.setFullYear(u.getFullYear()+1),n=v(u)," "}),t=t.replace(/\s(?:due\s|by\s|on\s|next\s)?(sun|mon|tue|wed|thu|fri|sat)[a-z]*\b/i,(o,i)=>{let c=Je.indexOf(i.toLowerCase().slice(0,3));return n=v($(a,(c-a.getDay()+7)%7||7))," "}),s&&!n&&(n=v(a)),{title:t.replace(/\s+/g," ").replace(/\s(due|by|on|at)\s*$/i,"").trim(),due:n,time:s,priority:r,category:d}}var Ze={SU:0,MO:1,TU:2,WE:3,TH:4,FR:5,SA:6};function Xe(e){return e.replace(/\r\n/g,`
+`).replace(/\n[ \t]/g,"").split(`
+`)}function De(e){return e.replace(/\\n/gi,`
+`).replace(/\\([,;\\])/g,"$1")}function V(e,t){if(/VALUE=DATE(?!-)/i.test(t)||/^\d{8}$/.test(e))return{date:new Date(+e.slice(0,4),+e.slice(4,6)-1,+e.slice(6,8)),allDay:!0};let a=e.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z?)$/);if(!a)return null;let n=[+a[1],+a[2]-1,+a[3],+a[4],+a[5],+a[6]];return{date:a[7]?new Date(Date.UTC(...n)):new Date(...n),allDay:!1}}function Se(e,{from:t,to:a,source:n,calendar:s,color:r}){let d=Xe(e),o=[],i=null;for(let c of d){if(c==="BEGIN:VEVENT"){i={exdates:[]};continue}if(c==="END:VEVENT"){i?.start&&et(i,t,a,o,{source:n,calendar:s,color:r}),i=null;continue}if(!i)continue;let u=c.indexOf(":");if(u<0)continue;let[g,...b]=c.slice(0,u).split(";"),f=b.join(";"),y=c.slice(u+1);switch(g.toUpperCase()){case"SUMMARY":i.title=De(y);break;case"LOCATION":i.location=De(y);break;case"UID":i.uid=y;break;case"DTSTART":{let k=V(y,f);k&&(i.start=k.date,i.allDay=k.allDay);break}case"DTEND":{let k=V(y,f);k&&(i.end=k.date);break}case"RRULE":i.rrule=Object.fromEntries(y.split(";").map(k=>k.split("=")));break;case"EXDATE":y.split(",").forEach(k=>{let P=V(k,f);P&&i.exdates.push(+P.date)});break;case"STATUS":i.cancelled=y==="CANCELLED";break}}return o}function et(e,t,a,n,s){if(e.cancelled)return;let r=(e.end?+e.end:+e.start+(e.allDay?864e5:36e5))-+e.start,d=y=>{if(e.exdates.includes(+y))return;let k=new Date(+y+r);k<t||y>a||n.push({id:`${s.source}:${e.uid||e.title}:${+y}`,title:e.title||"(no title)",start:y.toISOString(),end:k.toISOString(),allDay:e.allDay,location:e.location||"",...s})},o=e.rrule;if(!o)return d(e.start);let i=+(o.INTERVAL||1),c=o.UNTIL?V(o.UNTIL,"").date:null,u=o.COUNT?+o.COUNT:1/0,g=o.BYDAY?o.BYDAY.split(",").map(y=>Ze[y.slice(-2)]):null,b=0,f=new Date(e.start);for(let y=0;y<3e3&&b<u&&!(c&&f>c||f>a);y++){if(o.FREQ==="WEEKLY"&&g){let k=new Date(f);k.setDate(f.getDate()-f.getDay());for(let P=0;P<7&&b<u;P++){let F=new Date(k);if(F.setDate(k.getDate()+P),F.setHours(e.start.getHours(),e.start.getMinutes(),e.start.getSeconds()),!(F<e.start||!g.includes(F.getDay()))){if(c&&F>c)break;b++,d(F)}}f.setDate(f.getDate()+7*i);continue}if(b++,d(new Date(f)),o.FREQ==="DAILY")f.setDate(f.getDate()+i);else if(o.FREQ==="WEEKLY")f.setDate(f.getDate()+7*i);else if(o.FREQ==="MONTHLY")f.setMonth(f.getMonth()+i);else if(o.FREQ==="YEARLY")f.setFullYear(f.getFullYear()+i);else break}}function ee({title:e,start:t,end:a,allDay:n=!1,alarmMinutes:s=0,repeat:r="none",notes:d=""}){let o=f=>f.toISOString().replace(/[-:]/g,"").replace(/\.\d{3}/,""),i=f=>`${f.getFullYear()}${String(f.getMonth()+1).padStart(2,"0")}${String(f.getDate()).padStart(2,"0")}`,c=f=>String(f).replace(/([,;\\])/g,"\\$1").replace(/\n/g,"\\n"),u=new Date(t),g=a?new Date(a):new Date(+u+(n?864e5:18e5)),b={daily:"FREQ=DAILY",weekly:"FREQ=WEEKLY",weekdays:"FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",monthly:"FREQ=MONTHLY"}[r];return["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Daily Dashboard//EN","BEGIN:VEVENT",`UID:${Date.now()}-${Math.random().toString(36).slice(2)}@daily-dashboard`,`DTSTAMP:${o(new Date)}`,n?`DTSTART;VALUE=DATE:${i(u)}`:`DTSTART:${o(u)}`,n?`DTEND;VALUE=DATE:${i(g)}`:`DTEND:${o(g)}`,`SUMMARY:${c(e)}`,d?`DESCRIPTION:${c(d)}`:null,b?`RRULE:${b}`:null,"BEGIN:VALARM","ACTION:DISPLAY",`DESCRIPTION:${c(e)}`,`TRIGGER:-PT${s}M`,"END:VALARM","END:VEVENT","END:VCALENDAR"].filter(Boolean).join(`\r
+`)}var tt="https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.readonly",te;function at(){return te||=new Promise((e,t)=>{let a=document.createElement("script");a.src="https://accounts.google.com/gsi/client",a.onload=e,a.onerror=()=>{te=null,t(new Error("Could not load Google sign-in (offline or blocked)."))},document.head.appendChild(a)}),te}async function nt(e){let t=m().settings.googleClientId.trim();if(!t)throw new Error("Add your Google Client ID in Connections first.");return await at(),new Promise((a,n)=>{window.google.accounts.oauth2.initTokenClient({client_id:t,scope:tt,prompt:e,callback:r=>r.error?n(new Error(r.error_description||r.error)):a(r),error_callback:r=>n(new Error(r.message||r.type||"Google sign-in was closed"))}).requestAccessToken()})}async function W(e){let t=m().connections.google;if(!t||Date.now()>t.expires)throw Object.assign(new Error("Google sign-in expired. Tap Reconnect."),{reconnect:!0});let a=await fetch(e,{headers:{Authorization:`Bearer ${t.token}`}});if(a.status===401)throw Object.assign(new Error("Google sign-in expired. Tap Reconnect."),{reconnect:!0});if(!a.ok)throw new Error(`Google API error ${a.status}`);return a.json()}var Ce={id:"google",name:"Google",provides:["Gmail","Google Calendar"],isConnected:()=>!!m().connections.google,needsSetup:()=>!m().settings.googleClientId.trim(),async connect(e=!1){let t=await nt(e?"":"consent"),a="";try{a=(await(await fetch("https://gmail.googleapis.com/gmail/v1/users/me/profile",{headers:{Authorization:`Bearer ${t.access_token}`}})).json()).emailAddress||""}catch{}h(n=>{n.connections.google={token:t.access_token,expires:Date.now()+(t.expires_in-60)*1e3,email:a}})},disconnect(){let e=m().connections.google;e&&window.google?.accounts?.oauth2&&window.google.accounts.oauth2.revoke(e.token,()=>{}),h(t=>{t.connections.google=null,delete t.cache.emails.google,delete t.cache.events.google})},async sync({from:e,to:t}){let n=((await W("https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=40&q=in:inbox")).messages||[]).map(i=>i.id),r=(await Promise.all(n.map(i=>W(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${i}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`).catch(()=>null)))).filter(Boolean).map(i=>{let c=Object.fromEntries((i.payload?.headers||[]).map(u=>[u.name.toLowerCase(),u.value]));return{id:`google:${i.id}`,source:"google",from:c.from||"",subject:c.subject||"(no subject)",snippet:ot(i.snippet||""),date:new Date(+i.internalDate).toISOString(),unread:(i.labelIds||[]).includes("UNREAD"),important:(i.labelIds||[]).includes("IMPORTANT"),labels:i.labelIds||[],link:`https://mail.google.com/mail/u/0/#inbox/${i.id}`}}),d=await W("https://www.googleapis.com/calendar/v3/users/me/calendarList?minAccessRole=reader"),o=[];return await Promise.all((d.items||[]).filter(i=>i.selected!==!1).map(async i=>{let c=new URLSearchParams({timeMin:e.toISOString(),timeMax:t.toISOString(),singleEvents:"true",orderBy:"startTime",maxResults:"250"}),u=await W(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(i.id)}/events?${c}`).catch(()=>({items:[]}));for(let g of u.items||[]){if(g.status==="cancelled")continue;let b=!!g.start?.date;o.push({id:`google:${g.id}`,source:"google",calendar:i.summaryOverride||i.summary,color:i.backgroundColor,title:g.summary||"(busy)",location:g.location||"",allDay:b,link:g.htmlLink,start:b?Ee(g.start.date):g.start.dateTime,end:b?Ee(g.end.date):g.end.dateTime})}})),{emails:r,events:o}}},Ee=e=>{let[t,a,n]=e.split("-").map(Number);return new Date(t,a-1,n).toISOString()};function ot(e){let t=document.createElement("textarea");return t.innerHTML=e,t.value}var xe="https://login.microsoftonline.com/common/oauth2/v2.0",Ae="openid profile offline_access User.Read Mail.Read Calendars.Read",ae=()=>location.origin+location.pathname,ne=e=>btoa(String.fromCharCode(...new Uint8Array(e))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");async function Ie(e){let t=await fetch(`${xe}/token`,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:m().settings.msClientId.trim(),scope:Ae,...e})}),a=await t.json();if(!t.ok)throw new Error(a.error_description?.split("\r")[0]||"Microsoft sign-in failed");return a}function Re(e,t={}){h(a=>{a.connections.microsoft={...a.connections.microsoft||{},...t,token:e.access_token,refresh:e.refresh_token||a.connections.microsoft?.refresh,expires:Date.now()+(e.expires_in-60)*1e3}})}async function st(){let e=m().connections.microsoft;if(!e)throw new Error("Outlook is not connected.");if(Date.now()<e.expires)return e.token;try{return Re(await Ie({grant_type:"refresh_token",refresh_token:e.refresh})),m().connections.microsoft.token}catch{throw Object.assign(new Error("Outlook sign-in expired. Tap Reconnect."),{reconnect:!0})}}async function oe(e,t={}){let a=await fetch(`https://graph.microsoft.com/v1.0${e}`,{headers:{Authorization:`Bearer ${await st()}`,...t}});if(a.status===401)throw Object.assign(new Error("Outlook sign-in expired. Tap Reconnect."),{reconnect:!0});if(!a.ok)throw new Error(`Microsoft Graph error ${a.status}`);return a.json()}var Oe={id:"microsoft",name:"Microsoft",provides:["Outlook mail","Outlook calendar"],isConnected:()=>!!m().connections.microsoft,needsSetup:()=>!m().settings.msClientId.trim(),async connect(){if(!m().settings.msClientId.trim())throw new Error("Add your Microsoft Application (client) ID in Connections first.");let e=ne(crypto.getRandomValues(new Uint8Array(32))),t=ne(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(e))),a=ne(crypto.getRandomValues(new Uint8Array(12)));sessionStorage.setItem("ms.pkce",JSON.stringify({verifier:e,state:a}));let n=new URLSearchParams({client_id:m().settings.msClientId.trim(),response_type:"code",redirect_uri:ae(),scope:Ae,code_challenge:t,code_challenge_method:"S256",state:a,prompt:"select_account"});location.assign(`${xe}/authorize?${n}`)},async handleRedirect(){let e=new URLSearchParams(location.search),t=JSON.parse(sessionStorage.getItem("ms.pkce")||"null");if(!t||!e.get("state")||e.get("state")!==t.state)return!1;if(history.replaceState(null,"",ae()),sessionStorage.removeItem("ms.pkce"),e.get("error"))throw new Error(e.get("error_description")||e.get("error"));let a=await Ie({grant_type:"authorization_code",code:e.get("code"),redirect_uri:ae(),code_verifier:t.verifier});Re(a);try{let n=await oe("/me?$select=mail,userPrincipalName");h(s=>{s.connections.microsoft.email=n.mail||n.userPrincipalName})}catch{}return!0},disconnect(){h(e=>{e.connections.microsoft=null,delete e.cache.emails.microsoft,delete e.cache.events.microsoft})},async sync({from:e,to:t}){let n=((await oe("/me/mailFolders/inbox/messages?$top=40&$orderby=receivedDateTime desc&$select=id,subject,from,receivedDateTime,bodyPreview,isRead,importance,webLink,inferenceClassification")).value||[]).map(o=>({id:`microsoft:${o.id}`,source:"microsoft",from:o.from?.emailAddress?`${o.from.emailAddress.name} <${o.from.emailAddress.address}>`:"",subject:o.subject||"(no subject)",snippet:o.bodyPreview||"",date:o.receivedDateTime,unread:!o.isRead,important:o.importance==="high",labels:o.inferenceClassification==="other"?["CATEGORY_UPDATES"]:[],link:o.webLink})),s=new URLSearchParams({startDateTime:e.toISOString(),endDateTime:t.toISOString(),$top:"250",$select:"id,subject,start,end,isAllDay,location,webLink,isCancelled"}),d=((await oe(`/me/calendarView?${s}`,{Prefer:'outlook.timezone="UTC"'})).value||[]).filter(o=>!o.isCancelled).map(o=>({id:`microsoft:${o.id}`,source:"microsoft",calendar:"Outlook",title:o.subject||"(busy)",location:o.location?.displayName||"",allDay:o.isAllDay,link:o.webLink,start:o.isAllDay?Te(o.start.dateTime):`${o.start.dateTime.slice(0,19)}Z`,end:o.isAllDay?Te(o.end.dateTime):`${o.end.dateTime.slice(0,19)}Z`}));return{emails:n,events:d}}},Te=e=>{let[t,a,n]=e.slice(0,10).split("-").map(Number);return new Date(t,a-1,n).toISOString()};var it=e=>e.trim().replace(/^webcal:\/\//i,"https://");async function Ne(e){try{let t=await fetch(e,{cache:"no-store"});if(t.ok)return await t.text();throw new Error(`HTTP ${t.status}`)}catch{let a=m().settings.corsProxy.trim();if(!a)throw new Error("This calendar host blocks direct browser access. Add a CORS proxy in Connections, or import the .ics file instead.");let n=await fetch(a.includes("{url}")?a.replace("{url}",encodeURIComponent(e)):a+encodeURIComponent(e));if(!n.ok)throw new Error(`Proxy returned ${n.status}`);return n.text()}}var M={id:"ics",name:"Calendar link or file",provides:["Apple / iCloud Calendar","Canvas & school calendars","Any .ics feed"],feeds:()=>m().connections.ics,async addUrl(e,t,a){let n={id:T(),name:e||"Calendar",url:it(t),color:a};return await Ne(n.url).then(s=>{if(!s.includes("BEGIN:VCALENDAR"))throw new Error("That link is not a calendar (.ics) feed.")}),h(s=>{s.connections.ics.push(n)}),n},addFile(e,t,a){if(!t.includes("BEGIN:VCALENDAR"))throw new Error("That file is not a calendar (.ics) file.");h(n=>{n.connections.ics.push({id:T(),name:e,text:t,color:a})})},remove(e){h(t=>{t.connections.ics=t.connections.ics.filter(a=>a.id!==e),delete t.cache.events[`ics:${e}`]})},async syncFeed(e,{from:t,to:a}){let n=e.text||await Ne(e.url);return Se(n,{from:t,to:a,source:`ics:${e.id}`,calendar:e.name,color:e.color})}};var L={google:Ce,microsoft:Oe},x={};function rt(){let e=new Date;return{from:$(new Date(e.getFullYear(),e.getMonth(),1),-7),to:$(new Date(e.getFullYear(),e.getMonth()+2,1),7)}}async function Le(e=()=>{}){let t=rt(),a=[];for(let n of Object.values(L))n.isConnected()&&a.push(Me(n.id,()=>n.sync(t),e));for(let n of M.feeds())a.push(Me(`ics:${n.id}`,async()=>({events:await M.syncFeed(n,t)}),e));await Promise.all(a)}async function Me(e,t,a){x[e]={busy:!0},a();try{let{emails:n,events:s}=await t();h(r=>{n&&(r.cache.emails[e]=n),s&&(r.cache.events[e]=s),r.cache.synced[e]=Date.now()}),x[e]={}}catch(n){x[e]={error:n.message,reconnect:!!n.reconnect}}a()}function je(){return Object.values(m().cache.emails).flat()}function Pe(){return Object.values(m().cache.events).flat()}function q(){let e=m().connections;return!!(e.google||e.microsoft||e.ics.length)}function Fe(){let e=a=>new Date(Date.now()-a*36e5).toISOString(),t=(a,n,s,r,d,o={})=>({id:`sample:${a}`,source:"sample",from:n,subject:s,snippet:r,date:e(d),unread:d<10,labels:[],...o});return[t(1,"Prof. Rivera <rivera@state.edu>","Lab report due Friday","Reminder: the lab report for Chem 201 is due Friday at 11:59pm on Canvas.",1),t(2,"Canvas <notifications@instructure.com>","New assignment: Problem Set 7","Problem Set 7 has been posted for MATH 241. Due 12/30.",3),t(3,"Jordan Lee <jordan@acme.co>","Action required: approve Q1 budget","Can you approve the Q1 budget doc before our meeting tomorrow?",4,{important:!0}),t(4,"Acme HR <hr@acme.co>","Timesheet reminder","Please submit your timesheet by end of day Monday.",6),t(5,"Chase <no-reply@chase.com>","Your statement is ready","Your credit card statement for December is now available.",9),t(6,"Venmo <venmo@venmo.com>","You paid Sam $24.00","Pizza night. Transaction complete.",12),t(7,"Instagram <no-reply@mail.instagram.com>","sam_k mentioned you in a comment",'sam_k mentioned you: "this is so you"',15,{labels:["CATEGORY_SOCIAL"]}),t(8,"Nike <nike@official.nike.com>","40% off ends tonight","Shop now. Limited time deals on your favorites. Free shipping.",20,{labels:["CATEGORY_PROMOTIONS"]}),t(9,"Amazon <shipment-tracking@amazon.com>","Your order has shipped","Your package is on the way. Track your order.",26,{labels:["CATEGORY_UPDATES"]}),t(10,"Mom <mom@example.com>","Dinner Sunday?","Are you free for dinner on Sunday? Grandma is visiting.",30),t(11,"The Morning Brew <crew@morningbrew.com>","Your daily digest","Markets, tech and more in this newsletter.",34),t(12,"GitHub <noreply@github.com>","Security alert: new sign-in","A new sign-in to your account was detected.",40)]}function Ue(){let e=new Date;e.setHours(0,0,0,0);let t=(n,s,r=0)=>{let d=$(e,n);return d.setHours(s,r),d.toISOString()},a=(n,s,r,d,o={})=>({id:`sample:e${n}`,source:"sample",calendar:"Sample",title:s,start:r,end:d,allDay:!1,location:"",...o});return[a(1,"Team standup",t(0,9,30),t(0,9,45),{color:"#0b8a8a"}),a(2,"Chem 201 lecture",t(0,13),t(0,14,15),{color:"#8e4ec6",location:"Science Hall 104"}),a(3,"Gym",t(0,18),t(0,19),{color:"#d6409f"}),a(4,"Budget review",t(1,11),t(1,12),{color:"#0b8a8a"}),a(5,"Study group",t(2,16),t(2,18),{color:"#8e4ec6"}),a(6,"Dinner with family",t(5,18,30),t(5,20),{color:"#d6409f"}),a(7,"Dentist",t(8,10),t(8,11),{color:"#3e63dd"})]}var Ye=()=>{};function _e(e){Ye=e,se(),setInterval(se,2e4),document.addEventListener("visibilitychange",()=>{document.hidden||se()})}async function ie(){return"Notification"in window?Notification.permission==="default"?Notification.requestPermission():Notification.permission:"unsupported"}function ct(e,t){let a=new Date(e),n=Date.now();do if(t==="daily")a.setDate(a.getDate()+1);else if(t==="weekly")a.setDate(a.getDate()+7);else if(t==="monthly")a.setMonth(a.getMonth()+1);else if(t==="weekdays")do a.setDate(a.getDate()+1);while(a.getDay()===0||a.getDay()===6);else return null;while(+a<=n);return a.toISOString()}function se(){let e=Date.now();m().reminders.filter(a=>!a.done&&+new Date(a.at)<=e).length&&h(a=>{for(let n of a.reminders){if(n.done||+new Date(n.at)>e)continue;lt(n.title,"Reminder");let s=ct(n.at,n.repeat);s?n.at=s:n.done=!0}})}async function lt(e,t){if(Ye(e),!(!("Notification"in window)||Notification.permission!=="granted"))try{let a=await navigator.serviceWorker?.getRegistration();a?a.showNotification(e,{body:t,icon:"icons/icon-192.png",tag:e}):new Notification(e,{body:t})}catch{}}var D=(e,t=document)=>t.querySelector(e),l=e=>String(e??"").replace(/[&<>"']/g,t=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[t]),le=e=>/^https:\/\//i.test(e||"")?e:"",N=()=>m().settings,p={calMonth:new Date(new Date().getFullYear(),new Date().getMonth(),1),calDay:v(new Date),inboxTab:"all",inboxSort:"priority",taskFilter:"all",taskSort:"due",showDone:!1},dt=()=>new Intl.DateTimeFormat(void 0,{hour:"numeric",minute:"2-digit",hour12:!N().clock24}),E=e=>dt().format(new Date(e)),C=(e,t={weekday:"short",month:"short",day:"numeric"})=>new Intl.DateTimeFormat(void 0,t).format(new Date(e)),de=(e,t)=>v(new Date(e))===v(new Date(t)),U=e=>{let[t,a,n]=e.split("-").map(Number);return new Date(t,a-1,n)},re=e=>(e.match(/^\s*"?([^"<]+?)"?\s*</)?.[1]||e.replace(/[<>]/g,"")).trim();function He(e){if(!e.due)return{text:"No date",cls:""};let t=U(e.due),a=U(v(new Date)),n=Math.round((t-a)/864e5),s=e.time?` ${E(new Date(`${e.due}T${e.time}`))}`:"";return n<0?{text:`Overdue \xB7 ${C(t,{month:"short",day:"numeric"})}`,cls:"bad"}:n===0?{text:`Today${s}`,cls:"warn"}:n===1?{text:`Tomorrow${s}`,cls:""}:n<7?{text:`${C(t,{weekday:"long"})}${s}`,cls:""}:{text:C(t,{month:"short",day:"numeric"})+s,cls:""}}function w(e,t=""){let a=document.createElement("div");a.className=`toast ${t}`,a.textContent=e,D("#toasts").appendChild(a),setTimeout(()=>a.remove(),5e3)}function ce(e,t,a){let n=document.createElement("a");n.href=URL.createObjectURL(new Blob([t],{type:a})),n.download=e,n.click(),setTimeout(()=>URL.revokeObjectURL(n.href),2e3)}var Q=()=>N().showSamples&&!q();function ue(){let e=m().rules;return(Q()?Fe():je()).map(a=>{let n=we(a,e),s={...a,category:n.category,byRule:n.byRule};return s.score=ve(s),s})}function Ve(){return[...m().events.map(t=>({...t,source:"local",calendar:"Dashboard",color:N().accent})),...Q()?Ue():Pe()].sort((t,a)=>new Date(t.start)-new Date(a.start))}function Ge(e){let t=U(e),a=$(t,1);return Ve().filter(n=>new Date(n.start)<a&&new Date(n.end||n.start)>t||!n.allDay&&de(n.start,t))}var Y={};Y.today=()=>{let e=new Date,t=e.getHours(),a=t<12?"Good morning":t<18?"Good afternoon":"Good evening",n=v(e),s=m().tasks.filter(u=>!u.done),r=s.filter(u=>u.due===n).length,d=s.filter(u=>u.due&&u.due<n).length,o=ue().filter(u=>u.category==="action").length,i=Ve().find(u=>!u.allDay&&new Date(u.start)>e),c=m().reminders.filter(u=>!u.done).sort((u,g)=>new Date(u.at)-new Date(g.at))[0];return`
+    <div class="greet"><h2>${l(a)}${N().name?`, ${l(N().name)}`:""}</h2>
+      <p class="muted">${l(C(e,{weekday:"long",month:"long",day:"numeric"}))}</p></div>
+    <div class="stats">
+      <button class="stat" data-act="filter-tasks" data-v="today"><b>${r}</b><span>due today</span></button>
+      <button class="stat ${d?"bad":""}" data-act="filter-tasks" data-v="overdue"><b>${d}</b><span>overdue</span></button>
+      <button class="stat ${o?"warn":""}" data-act="inbox-tab" data-v="action"><b>${o}</b><span>emails need action</span></button>
+    </div>
+    <ul class="mini">
+      <li><span class="ico">\u{1F4C5}</span>${i?`<span><b>${l(i.title)}</b> <span class="muted">${l(de(i.start,e)?E(i.start):`${C(i.start)} ${E(i.start)}`)}</span></span>`:'<span class="muted">No upcoming events</span>'}</li>
+      <li><span class="ico">\u23F0</span>${c?`<span><b>${l(c.title)}</b> <span class="muted">${l(C(c.at))} ${l(E(c.at))}</span></span>`:'<span class="muted">No reminders set</span>'}</li>
+    </ul>
+    <form class="quick" data-form="quick-task">
+      <input id="qa-today" name="q" placeholder="Quick add: Essay draft fri 5pm !high #school" autocomplete="off" aria-label="Quick add task">
+      <button class="btn primary">Add</button>
+    </form>`};Y.tasks=()=>{let e=v(new Date),t=m().tasks.filter(n=>p.showDone||!n.done);return p.taskFilter==="today"?t=t.filter(n=>n.due===e):p.taskFilter==="overdue"?t=t.filter(n=>n.due&&n.due<e&&!n.done):p.taskFilter!=="all"&&(t=t.filter(n=>n.category===p.taskFilter)),t.sort((n,s)=>n.done-s.done||(p.taskSort==="priority"?s.priority-n.priority:0)||((n.due||"9999")+(n.time||"")).localeCompare((s.due||"9999")+(s.time||""))||s.priority-n.priority),`
+    <form class="quick" data-form="quick-task">
+      <input id="qa-tasks" name="q" placeholder="Add a task\u2026 try \u201CLab report fri !high #school\u201D" autocomplete="off" aria-label="Add task">
+      <button class="btn primary">Add</button>
+    </form>
+    <div class="toolbar">
+      <div class="chips">${[["all","All"],["assignment","Assignments"],["work","Work"],["personal","Personal"],["today","Today"],["overdue","Overdue"]].map(([n,s])=>`<button class="chip ${p.taskFilter===n?"on":""}" data-act="filter-tasks" data-v="${n}">${s}</button>`).join("")}</div>
+      <div class="row">
+        <select data-act="task-sort" aria-label="Sort tasks"><option value="due" ${p.taskSort==="due"?"selected":""}>By due date</option><option value="priority" ${p.taskSort==="priority"?"selected":""}>By priority</option></select>
+        <label class="check"><input type="checkbox" data-act="show-done" ${p.showDone?"checked":""}> Done</label>
+      </div>
+    </div>
+    <ul class="list tasks">
+      ${t.map(n=>{let s=He(n);return`
+        <li class="${n.done?"done":""}">
+          <input type="checkbox" data-act="toggle-task" data-id="${n.id}" ${n.done?"checked":""} aria-label="Mark done">
+          <div class="grow" data-act="edit-task" data-id="${n.id}">
+            <div class="title"><span class="pri p${n.priority}" title="Priority"></span>${l(n.title)}</div>
+            <div class="meta"><span class="due ${s.cls}">${l(s.text)}</span><span class="tag ${n.category}">${l({assignment:"Assignment",work:"Work",personal:"Personal"}[n.category])}</span>${n.source?'<span class="muted">from email</span>':""}</div>
+          </div>
+          <button class="icon" data-act="del-task" data-id="${n.id}" aria-label="Delete task">\u2715</button>
+        </li>`}).join("")||'<li class="empty">Nothing here. Add a task above.</li>'}
+    </ul>`};Y.calendar=()=>{let e=p.calMonth,t=N().weekStart,a=$(e,-((e.getDay()-t+7)%7)),n=v(new Date),s=m().tasks.filter(c=>!c.done&&c.due),r=[...Array(7)].map((c,u)=>C($(a,u),{weekday:"narrow"})),d="";for(let c=0;c<42;c++){let u=$(a,c),g=v(u);if(c===35&&u.getMonth()!==e.getMonth())break;let b=Ge(g),f=s.filter(y=>y.due===g).length;d+=`<button class="day ${u.getMonth()!==e.getMonth()?"out":""} ${g===n?"today":""} ${g===p.calDay?"sel":""}" data-act="cal-day" data-v="${g}">
+      <span class="n">${u.getDate()}</span>
+      <span class="pills">${b.slice(0,2).map(y=>`<span class="pill" style="--c:${l(y.color||"var(--accent)")}">${l(y.title)}</span>`).join("")}${b.length>2?`<span class="more">+${b.length-2}</span>`:""}</span>
+      <span class="dots">${b.slice(0,3).map(y=>`<i style="background:${l(y.color||"var(--accent)")}"></i>`).join("")}${f?'<i class="t"></i>':""}</span>
+    </button>`}let o=Ge(p.calDay),i=s.filter(c=>c.due===p.calDay);return`
+    <div class="calhead">
+      <button class="icon" data-act="cal-prev" aria-label="Previous month">\u2039</button>
+      <h3>${l(C(e,{month:"long",year:"numeric"}))}</h3>
+      <button class="icon" data-act="cal-next" aria-label="Next month">\u203A</button>
+      <button class="btn small" data-act="cal-today">Today</button>
+      <button class="btn small primary" data-act="new-event">+ Event</button>
+    </div>
+    <div class="cal"><div class="dow">${r.map(c=>`<span>${l(c)}</span>`).join("")}</div><div class="grid">${d}</div></div>
+    <div class="agenda">
+      <h4>${l(C(U(p.calDay),{weekday:"long",month:"long",day:"numeric"}))}</h4>
+      <ul class="list">
+        ${o.map(c=>`<li><span class="bar" style="background:${l(c.color||"var(--accent)")}"></span><div class="grow">
+          <div class="title">${le(c.link)?`<a href="${l(c.link)}" target="_blank" rel="noopener">${l(c.title)}</a>`:l(c.title)}</div>
+          <div class="meta"><span>${c.allDay?"All day":`${l(E(c.start))} \u2013 ${l(E(c.end||c.start))}`}</span>${c.location?`<span>${l(c.location)}</span>`:""}<span class="muted">${l(c.calendar||"")}</span></div></div>
+          ${c.source==="local"?`<button class="icon" data-act="del-event" data-id="${l(c.id)}" aria-label="Delete event">\u2715</button>`:""}</li>`).join("")}
+        ${i.map(c=>`<li><span class="bar task"></span><div class="grow"><div class="title">\u2610 ${l(c.title)}</div><div class="meta"><span>Task due${c.time?` ${l(E(new Date(`${c.due}T${c.time}`)))}`:""}</span></div></div></li>`).join("")}
+        ${!o.length&&!i.length?'<li class="empty">Nothing scheduled.</li>':""}
+      </ul>
+    </div>`};Y.inbox=()=>{let e=ue(),t={};e.forEach(o=>{t[o.category]=(t[o.category]||0)+1});let a=p.inboxTab==="all"?e:e.filter(o=>o.category===p.inboxTab),n={priority:(o,i)=>i.score-o.score||new Date(i.date)-new Date(o.date),newest:(o,i)=>new Date(i.date)-new Date(o.date),oldest:(o,i)=>new Date(o.date)-new Date(i.date),sender:(o,i)=>re(o.from).localeCompare(re(i.from)),unread:(o,i)=>i.unread-o.unread||new Date(i.date)-new Date(o.date)};a=a.sort(n[p.inboxSort]);let s=Object.entries(x).filter(([o])=>o==="google"||o==="microsoft"),r=[["all","All",e.length],...Object.entries(I).filter(([o])=>t[o]).map(([o,i])=>[o,i.label,t[o]])],d=m().connections;return`
+    ${!Q()&&!d.google&&!d.microsoft?'<p class="note">Connect Gmail or Outlook to sort your email here. <button class="link" data-act="open-connections">Connect</button></p>':""}
+    ${s.filter(([,o])=>o.error).map(([o,i])=>`<p class="note bad">${l(L[o].name)}: ${l(i.error)} ${i.reconnect?`<button class="link" data-act="reconnect" data-v="${o}">Reconnect</button>`:""}</p>`).join("")}
+    <div class="toolbar">
+      <div class="chips scroll">${r.map(([o,i,c])=>`<button class="chip ${p.inboxTab===o?"on":""}" data-act="inbox-tab" data-v="${o}" ${I[o]?`style="--c:${I[o].color}"`:""}>${l(i)} <small>${c}</small></button>`).join("")}</div>
+      <select data-act="inbox-sort" aria-label="Sort emails">
+        ${[["priority","Most important"],["newest","Newest"],["oldest","Oldest"],["unread","Unread first"],["sender","Sender A\u2013Z"]].map(([o,i])=>`<option value="${o}" ${p.inboxSort===o?"selected":""}>${i}</option>`).join("")}
+      </select>
+    </div>
+    <ul class="list mail">
+      ${a.map(o=>`<li class="${o.unread?"unread":""}">
+        <div class="grow">
+          <div class="mtop"><b>${l(re(o.from))}</b><span class="muted">${l(de(o.date,new Date)?E(o.date):C(o.date,{month:"short",day:"numeric"}))}</span></div>
+          <div class="title">${le(o.link)?`<a href="${l(o.link)}" target="_blank" rel="noopener">${l(o.subject)}</a>`:l(o.subject)}</div>
+          <div class="snip">${l(o.snippet)}</div>
+          <div class="meta">
+            <select class="cat" style="--c:${I[o.category].color}" data-act="recat" data-from="${l(o.from)}" aria-label="Category">
+              ${Object.entries(I).map(([i,c])=>`<option value="${i}" ${i===o.category?"selected":""}>${c.label}</option>`).join("")}
+            </select>
+            ${o.byRule?'<span class="muted">your rule</span>':""}
+            <button class="link" data-act="mail-task" data-id="${l(o.id)}">Make task</button>
+          </div>
+        </div></li>`).join("")||'<li class="empty">No emails in this category.</li>'}
+    </ul>`};Y.reminders=()=>{let e=m().reminders.filter(s=>!s.done).sort((s,r)=>new Date(s.at)-new Date(r.at)),t="Notification"in window?Notification.permission:"unsupported",a=new Date(Date.now()+36e5);a.setMinutes(0,0,0);let n=`${v(a)}T${String(a.getHours()).padStart(2,"0")}:00`;return`
+    ${t==="default"?'<p class="note">Turn on notifications so reminders can alert you. <button class="link" data-act="notif">Turn on</button></p>':""}
+    ${t==="denied"?'<p class="note">Notifications are blocked for this site, so reminders show inside the dashboard only. Use \u201CAdd to my calendar\u201D for alerts when the app is closed.</p>':""}
+    <form class="remform" data-form="reminder">
+      <input name="title" placeholder="Remind me to\u2026" required aria-label="Reminder">
+      <input name="at" type="datetime-local" value="${n}" required aria-label="When">
+      <select name="repeat" aria-label="Repeat"><option value="none">Once</option><option value="daily">Daily</option><option value="weekdays">Weekdays</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select>
+      <button class="btn primary">Add</button>
+    </form>
+    <ul class="list">
+      ${e.map(s=>`<li><span class="ico">\u23F0</span><div class="grow"><div class="title">${l(s.title)}</div>
+        <div class="meta"><span>${l(C(s.at))} ${l(E(s.at))}</span>${s.repeat!=="none"?`<span class="tag">${l(s.repeat)}</span>`:""}</div></div>
+        <button class="icon" data-act="rem-ics" data-id="${s.id}" title="Add to my phone or computer calendar" aria-label="Add to my calendar">\u{1F4F2}</button>
+        <button class="icon" data-act="del-rem" data-id="${s.id}" aria-label="Delete reminder">\u2715</button></li>`).join("")||'<li class="empty">No reminders yet.</li>'}
+    </ul>`};var qe;function A(){cancelAnimationFrame(qe),qe=requestAnimationFrame(ut)}function ut(){let e=N();document.documentElement.dataset.theme=e.theme,document.documentElement.style.setProperty("--accent",e.accent),D('meta[name="theme-color"]').content=e.accent,D("#clock").textContent=E(new Date);let t=D("#banner");t.hidden=!Q();let a=D("#grid"),n=e.order.filter(r=>!e.hidden.includes(r));for(let r of n){let d=D(`#w-${r}`);d||(d=document.createElement("section"),d.id=`w-${r}`,d.className="card",d.innerHTML=`<header><h2>${l(_[r])}</h2><div class="hdr-extra"></div></header><div class="body"></div>`),a.appendChild(d),d.classList.toggle("wide",e.wide.includes(r));let o=Y[r](),i=d.querySelector(".body");if(i._html!==o){let c=document.activeElement,u=c&&i.contains(c)&&c.id?{id:c.id,value:c.value,start:c.selectionStart}:null,g=[...i.querySelectorAll(".list")].map(b=>b.scrollTop);if(i.innerHTML=o,i._html=o,i.querySelectorAll(".list").forEach((b,f)=>{b.scrollTop=g[f]||0}),u){let b=document.getElementById(u.id);if(b){b.value=u.value,b.focus();try{b.setSelectionRange(u.start,u.start)}catch{}}}}}[...a.children].forEach(r=>{n.includes(r.id.slice(2))||r.remove()});let s=Object.values(x).some(r=>r.busy);D("#sync").classList.toggle("spin",s)}var R=()=>D("#dlg");function J(e,t,a){D("#dlg-title").textContent=e,D("#dlg-body").innerHTML=t,R().open||R().showModal(),a?.()}function B(e={}){J(e.id?"Edit task":"New task",`
+    <form data-form="task" data-id="${l(e.id||"")}" data-source="${l(e.source||"")}" class="stack">
+      <label>Title<input name="title" value="${l(e.title||"")}" required></label>
+      <div class="row2"><label>Due date<input name="due" type="date" value="${l(e.due||"")}"></label>
+      <label>Time<input name="time" type="time" value="${l(e.time||"")}"></label></div>
+      <div class="row2"><label>Type<select name="category">${["assignment","work","personal"].map(t=>`<option value="${t}" ${e.category===t?"selected":""}>${t[0].toUpperCase()+t.slice(1)}</option>`).join("")}</select></label>
+      <label>Priority<select name="priority">${[[3,"High"],[2,"Medium"],[1,"Low"]].map(([t,a])=>`<option value="${t}" ${(e.priority||2)===t?"selected":""}>${a}</option>`).join("")}</select></label></div>
+      <label>Notes<textarea name="notes" rows="3">${l(e.notes||"")}</textarea></label>
+      <label class="check"><input type="checkbox" name="remind" ${e.remind?"checked":""}> Remind me when it is due</label>
+      <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn primary">Save</button></div>
+    </form>`)}function mt(){J("New event",`
+    <form data-form="event" class="stack">
+      <label>Title<input name="title" required></label>
+      <label>Date<input name="date" type="date" value="${l(p.calDay)}" required></label>
+      <div class="row2"><label>Starts<input name="start" type="time" value="09:00"></label><label>Ends<input name="end" type="time" value="10:00"></label></div>
+      <label class="check"><input type="checkbox" name="allDay"> All day</label>
+      <label>Location<input name="location"></label>
+      <label class="check"><input type="checkbox" name="ics"> Also save to my phone or computer calendar</label>
+      <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn primary">Save</button></div>
+    </form>`)}function O(){let e=m(),t=e.connections,a=n=>{let s=x[n]||{},r=t[n];return s.busy?'<span class="muted">Syncing\u2026</span>':s.error?`<span class="bad">${l(s.error)}</span>`:r?`<span class="ok">Connected${r.email?` as ${l(r.email)}`:""}</span>${e.cache.synced[n]?` <span class="muted">\xB7 synced ${l(E(e.cache.synced[n]))}</span>`:""}`:'<span class="muted">Not connected</span>'};J("Connections",`
+    <p class="muted">Connect the apps you use. Everything is read-only and stays on this device. Nothing is sent to any server other than Google or Microsoft themselves.</p>
+
+    <section class="conn">
+      <header><span class="logo g">G</span><div><h3>Google</h3><p class="muted">Gmail and Google Calendar</p></div></header>
+      <p>${a("google")}</p>
+      ${t.google?'<div class="actions left"><button class="btn" data-act="reconnect" data-v="google">Reconnect</button><button class="btn danger" data-act="disconnect" data-v="google">Disconnect</button></div>':`
+        <label>Google OAuth Client ID<input data-setting="googleClientId" value="${l(e.settings.googleClientId)}" placeholder="1234-abc.apps.googleusercontent.com"></label>
+        <div class="actions left"><button class="btn primary" data-act="connect" data-v="google">Connect Google</button></div>
+        <details><summary>How do I get a Client ID? (5 minutes, free)</summary><ol>
+          <li>Open <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Google Cloud Console \u2192 Credentials</a> and create a project.</li>
+          <li>Enable the <b>Gmail API</b> and <b>Google Calendar API</b> under \u201CAPIs &amp; Services \u2192 Library\u201D.</li>
+          <li>Under \u201COAuth consent screen\u201D, choose External and add your own email as a test user.</li>
+          <li>Create credentials \u2192 OAuth client ID \u2192 <b>Web application</b>. Add <code>${l(location.origin)}</code> as an Authorized JavaScript origin.</li>
+          <li>Copy the Client ID and paste it above.</li></ol></details>`}
+    </section>
+
+    <section class="conn">
+      <header><span class="logo m">O</span><div><h3>Microsoft</h3><p class="muted">Outlook, Hotmail, Live and Microsoft 365 mail and calendar</p></div></header>
+      <p>${a("microsoft")}</p>
+      ${t.microsoft?'<div class="actions left"><button class="btn" data-act="reconnect" data-v="microsoft">Reconnect</button><button class="btn danger" data-act="disconnect" data-v="microsoft">Disconnect</button></div>':`
+        <label>Application (client) ID<input data-setting="msClientId" value="${l(e.settings.msClientId)}" placeholder="00000000-0000-0000-0000-000000000000"></label>
+        <div class="actions left"><button class="btn primary" data-act="connect" data-v="microsoft">Connect Outlook</button></div>
+        <details><summary>How do I get an Application ID? (5 minutes, free)</summary><ol>
+          <li>Open <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener">Microsoft Entra \u2192 App registrations</a> and choose New registration.</li>
+          <li>Supported account types: <b>Accounts in any organizational directory and personal Microsoft accounts</b>.</li>
+          <li>Redirect URI: platform <b>Single-page application (SPA)</b>, value <code>${l(location.origin+location.pathname)}</code>.</li>
+          <li>Copy the Application (client) ID and paste it above.</li></ol></details>`}
+    </section>
+
+    <section class="conn">
+      <header><span class="logo a"></span><div><h3>Apple Calendar and other calendars</h3><p class="muted">iCloud, Canvas, school or team calendars, or any .ics link or file</p></div></header>
+      <ul class="list">${t.ics.map(n=>`<li><span class="bar" style="background:${l(n.color)}"></span><div class="grow"><div class="title">${l(n.name)}</div>
+        <div class="meta">${n.url?"<span>Live link</span>":"<span>Imported file</span>"} ${x[`ics:${n.id}`]?.error?`<span class="bad">${l(x[`ics:${n.id}`].error)}</span>`:""}</div></div>
+        <button class="icon" data-act="del-feed" data-id="${n.id}" aria-label="Remove calendar">\u2715</button></li>`).join("")}</ul>
+      <form data-form="feed" class="stack">
+        <div class="row2"><label>Name<input name="name" placeholder="iCloud \u2013 Personal" required></label><label>Color<input name="color" type="color" value="#3e63dd"></label></div>
+        <label>Calendar link (webcal:// or https://\u2026ics)<input name="url" placeholder="webcal://p01-caldav.icloud.com/published/2/\u2026"></label>
+        <div class="actions left"><button class="btn primary">Add link</button><label class="btn">Import .ics file<input type="file" accept=".ics,text/calendar" data-act="ics-file" hidden></label></div>
+      </form>
+      <details><summary>Where do I find my Apple Calendar link?</summary><ol>
+        <li><b>iPhone/iPad:</b> Calendar app \u2192 Calendars \u2192 tap \u24D8 next to a calendar \u2192 turn on <b>Public Calendar</b> \u2192 Share Link \u2192 Copy.</li>
+        <li><b>Mac:</b> Calendar app \u2192 right-click a calendar \u2192 Share Calendar \u2192 check <b>Public Calendar</b> \u2192 copy the link.</li>
+        <li><b>Canvas:</b> Calendar \u2192 \u201CCalendar Feed\u201D at the bottom right.</li>
+        <li><b>Google/Outlook:</b> calendar settings \u2192 \u201CSecret address in iCal format\u201D / \u201CPublish calendar \u2192 ICS\u201D.</li></ol>
+        <p class="muted">Some hosts, including iCloud, block websites from reading their links directly. If adding a link fails, either import the .ics file, or set a CORS proxy below (for example your own Cloudflare Worker). Use <code>{url}</code> where the link should go.</p>
+        <label>CORS proxy (optional)<input data-setting="corsProxy" value="${l(e.settings.corsProxy)}" placeholder="https://my-proxy.example.workers.dev/?url={url}"></label></details>
+    </section>`)}function z(){let e=m().settings;J("Customize",`
+    <div class="stack">
+      <div class="row2"><label>Your name<input data-setting="name" value="${l(e.name)}" placeholder="For the greeting"></label>
+      <label>Theme<select data-setting="theme">${[["auto","Match device"],["light","Light"],["dark","Dark"]].map(([t,a])=>`<option value="${t}" ${e.theme===t?"selected":""}>${a}</option>`).join("")}</select></label></div>
+      <div class="row2"><label>Accent color<input type="color" data-setting="accent" value="${l(e.accent)}"></label>
+      <label>Week starts on<select data-setting="weekStart"><option value="0" ${e.weekStart==0?"selected":""}>Sunday</option><option value="1" ${e.weekStart==1?"selected":""}>Monday</option></select></label></div>
+      <label class="check"><input type="checkbox" data-setting="clock24" ${e.clock24?"checked":""}> 24-hour clock</label>
+      <label class="check"><input type="checkbox" data-setting="showSamples" ${e.showSamples?"checked":""}> Show sample data until an account is connected</label>
+    </div>
+    <h3>Widgets</h3>
+    <p class="muted">Show, hide, reorder, and make widgets wide.</p>
+    <ul class="list layout">${e.order.map((t,a)=>`<li>
+      <label class="check grow"><input type="checkbox" data-act="toggle-widget" data-v="${t}" ${e.hidden.includes(t)?"":"checked"}> ${l(_[t])}</label>
+      <label class="check"><input type="checkbox" data-act="wide-widget" data-v="${t}" ${e.wide.includes(t)?"checked":""}> Wide</label>
+      <button class="icon" data-act="move" data-v="${t}" data-d="-1" ${a===0?"disabled":""} aria-label="Move up">\u2191</button>
+      <button class="icon" data-act="move" data-v="${t}" data-d="1" ${a===e.order.length-1?"disabled":""} aria-label="Move down">\u2193</button></li>`).join("")}</ul>
+    <h3>Email rules</h3>
+    <p class="muted">Rules are created when you change an email's category. They always win over automatic sorting.</p>
+    <ul class="list">${m().rules.map(t=>`<li><div class="grow">Sender contains <b>${l(t.contains)}</b> \u2192 ${l(I[t.category]?.label)}</div><button class="icon" data-act="del-rule" data-id="${t.id}" aria-label="Delete rule">\u2715</button></li>`).join("")||'<li class="empty">No rules yet.</li>'}</ul>
+    <h3>Backup</h3>
+    <div class="actions left"><button class="btn" data-act="export">Export backup</button><label class="btn">Import backup<input type="file" accept=".json,application/json" data-act="import" hidden></label><button class="btn danger" data-act="reset">Reset everything</button></div>
+    <p class="muted">Use a backup to move your tasks, reminders and settings to another device. Account sign-ins are not included.</p>`)}function pt(){let e=D("#dlg-title").textContent;R().open&&(e==="Connections"?O():e==="Customize"&&z())}function ft(e){let t=ke(e);t.title&&(h(a=>{a.tasks.push({id:T(),title:t.title,due:t.due,time:t.time,category:t.category,priority:t.priority,done:!1,created:Date.now()})}),w(`Added \u201C${t.title}\u201D${t.due?` \xB7 ${He(t).text}`:""}`))}function We(e,t){if(e.reminders=e.reminders.filter(a=>a.taskId!==t.id),t.remind&&t.due&&!t.done){let a=new Date(`${t.due}T${t.time||"09:00"}`);a>new Date&&e.reminders.push({id:T(),taskId:t.id,title:`Due: ${t.title}`,at:a.toISOString(),repeat:"none",done:!1})}}async function j(){await Le(()=>{A(),pt()})}var gt={close:()=>R().close(),"filter-tasks":e=>{p.taskFilter=e.dataset.v,N().hidden.includes("tasks")&&w("The Tasks widget is hidden. Turn it on in Customize."),D("#w-tasks")?.scrollIntoView({behavior:"smooth",block:"start"})},"show-done":e=>{p.showDone=e.checked},"toggle-task":e=>h(t=>{let a=t.tasks.find(n=>n.id===e.dataset.id);a.done=e.checked,We(t,a)}),"del-task":e=>h(t=>{t.tasks=t.tasks.filter(a=>a.id!==e.dataset.id),t.reminders=t.reminders.filter(a=>a.taskId!==e.dataset.id)}),"edit-task":e=>B(m().tasks.find(t=>t.id===e.dataset.id)),"new-task":()=>B(),"cal-prev":()=>{p.calMonth=new Date(p.calMonth.getFullYear(),p.calMonth.getMonth()-1,1)},"cal-next":()=>{p.calMonth=new Date(p.calMonth.getFullYear(),p.calMonth.getMonth()+1,1)},"cal-today":()=>{let e=new Date;p.calMonth=new Date(e.getFullYear(),e.getMonth(),1),p.calDay=v(e)},"cal-day":e=>{p.calDay=e.dataset.v;let t=U(e.dataset.v);t.getMonth()!==p.calMonth.getMonth()&&(p.calMonth=new Date(t.getFullYear(),t.getMonth(),1))},"new-event":()=>mt(),"del-event":e=>h(t=>{t.events=t.events.filter(a=>a.id!==e.dataset.id)}),"inbox-tab":e=>{p.inboxTab=e.dataset.v,e.closest("#w-today")&&D("#w-inbox")?.scrollIntoView({behavior:"smooth",block:"start"})},"mail-task":e=>{let t=ue().find(a=>a.id===e.dataset.id);B({title:t.subject,due:$e(`${t.subject} ${t.snippet}`),category:t.category==="school"?"assignment":t.category==="work"?"work":"personal",priority:t.category==="action"?3:2,notes:`From ${t.from}${le(t.link)?`
+${t.link}`:""}`,source:"email"})},notif:async()=>{await ie()==="granted"&&w("Notifications on"),A()},"del-rem":e=>h(t=>{t.reminders=t.reminders.filter(a=>a.id!==e.dataset.id)}),"rem-ics":e=>{let t=m().reminders.find(a=>a.id===e.dataset.id);ce(`${t.title.replace(/[^\w\- ]+/g,"").slice(0,40)||"reminder"}.ics`,ee({title:t.title,start:t.at,repeat:t.repeat}),"text/calendar"),w("Open the downloaded file to add it to your calendar with an alert.")},"open-connections":()=>O(),"open-customize":()=>z(),connect:async e=>{try{await L[e.dataset.v].connect(),w("Connected. Syncing\u2026"),O(),await j()}catch(t){w(t.message,"bad")}},reconnect:async e=>{try{await L[e.dataset.v].connect(!0),await j(),w("Reconnected")}catch(t){w(t.message,"bad")}},disconnect:e=>{L[e.dataset.v].disconnect(),delete x[e.dataset.v],O()},"del-feed":e=>{M.remove(e.dataset.id),O()},sync:()=>{if(!q()){O();return}j().then(()=>w("Up to date"))},"toggle-widget":e=>h(t=>{t.settings.hidden=e.checked?t.settings.hidden.filter(a=>a!==e.dataset.v):[...t.settings.hidden,e.dataset.v]}),"wide-widget":e=>h(t=>{t.settings.wide=e.checked?[...t.settings.wide,e.dataset.v]:t.settings.wide.filter(a=>a!==e.dataset.v)}),move:e=>{h(t=>{let a=t.settings.order,n=a.indexOf(e.dataset.v),s=n+ +e.dataset.d;[a[n],a[s]]=[a[s],a[n]]}),z()},"del-rule":e=>{h(t=>{t.rules=t.rules.filter(a=>a.id!==e.dataset.id)}),z()},export:()=>ce(`dashboard-backup-${v(new Date)}.json`,ge(),"application/json"),reset:()=>{prompt("Type RESET to erase all tasks, reminders, events, rules and connections on this device.")==="RESET"&&(be(),R().close(),w("Dashboard reset"))}};document.addEventListener("click",e=>{let t=e.target.closest("[data-act]");if(!t||t.tagName==="SELECT"||t.tagName==="INPUT"&&t.type==="file")return;let a=gt[t.dataset.act];a&&(t.tagName!=="INPUT"&&e.preventDefault(),a(t),A())});document.addEventListener("change",async e=>{let t=e.target;if(t.dataset.setting){let n=t.dataset.setting,s=t.type==="checkbox"?t.checked:n==="weekStart"?+t.value:t.value;h(r=>{r.settings[n]=s});return}let a=t.dataset.act;if(a==="task-sort"&&(p.taskSort=t.value,A()),a==="inbox-sort"&&(p.inboxSort=t.value,A()),a==="recat"){let n=(t.dataset.from.match(/<([^>]+)>/)?.[1]||t.dataset.from).toLowerCase().trim();h(s=>{s.rules=s.rules.filter(r=>!(r.field==="from"&&r.contains===n)),s.rules.push({id:T(),field:"from",contains:n,category:t.value})}),w(`Emails from ${n} will now go to ${I[t.value].label}`)}if(a==="ics-file"&&t.files[0])try{let n=t.files[0],s=t.closest("form");M.addFile(s.name.value||n.name.replace(/\.ics$/i,""),await n.text(),s.color.value),w("Calendar imported"),await j(),O()}catch(n){w(n.message,"bad")}if(a==="import"&&t.files[0])try{he(await t.files[0].text()),w("Backup restored"),R().close()}catch(n){w(n.message,"bad")}});document.addEventListener("input",e=>{let t=e.target;t.dataset.setting&&t.type!=="checkbox"&&t.type!=="color"&&t.tagName!=="SELECT"&&h(a=>{a.settings[t.dataset.setting]=t.value})});document.addEventListener("submit",async e=>{let t=e.target,a=t.dataset.form;if(!a)return;e.preventDefault();let n=Object.fromEntries(new FormData(t));if(a==="quick-task"&&(ft(n.q),t.reset()),a==="task"&&(h(s=>{let r=s.tasks.find(d=>d.id===t.dataset.id);r||(r={id:T(),done:!1,created:Date.now()},s.tasks.push(r)),Object.assign(r,{title:n.title.trim(),due:n.due,time:n.time,category:n.category,priority:+n.priority,notes:n.notes,remind:!!n.remind}),t.dataset.source&&(r.source=t.dataset.source),We(s,r)}),R().close()),a==="event"){let s=!!n.allDay,r=s?U(n.date):new Date(`${n.date}T${n.start||"09:00"}`),d=s?$(r,1):new Date(`${n.date}T${n.end||n.start||"10:00"}`);d<=r&&(d=new Date(+r+36e5)),h(o=>{o.events.push({id:T(),title:n.title.trim(),start:r.toISOString(),end:d.toISOString(),allDay:s,location:n.location})}),n.ics&&ce("event.ics",ee({title:n.title,start:r,end:d,allDay:s,alarmMinutes:15}),"text/calendar"),R().close()}if(a==="reminder"){let s=new Date(n.at);if(s<=new Date&&n.repeat==="none"){w("Pick a time in the future","bad");return}h(r=>{r.reminders.push({id:T(),title:n.title.trim(),at:s.toISOString(),repeat:n.repeat,done:!1})}),t.reset(),"Notification"in window&&Notification.permission==="default"&&ie()}if(a==="feed"){if(!n.url){w("Paste a calendar link, or use Import .ics file","bad");return}let s=t.querySelector("button");s.disabled=!0,s.textContent="Checking\u2026";try{await M.addUrl(n.name,n.url,n.color),w("Calendar added"),await j(),O()}catch(r){w(r.message,"bad"),s.disabled=!1,s.textContent="Add link"}}A()});document.addEventListener("keydown",e=>{e.target.closest("input, textarea, select")||e.metaKey||e.ctrlKey||e.altKey||R().open||(e.key==="n"&&(e.preventDefault(),B()),e.key==="/"&&(e.preventDefault(),(D("#qa-tasks")||D("#qa-today"))?.focus()))});fe(A);matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change",A);setInterval(A,3e4);(async()=>{try{await L.microsoft.handleRedirect()&&w("Outlook connected")}catch(e){w(`Outlook: ${e.message}`,"bad")}A(),_e(e=>w(`\u23F0 ${e}`,"remind")),q()&&j(),setInterval(()=>{q()&&!document.hidden&&j()},600*1e3)})();"serviceWorker"in navigator&&location.protocol!=="file:"&&navigator.serviceWorker.register("sw.js").catch(()=>{});})();
+</script>
+</body>
+</html>
