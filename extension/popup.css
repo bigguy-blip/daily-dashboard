@@ -1,5 +1,5 @@
 /* Same colors as the flower design */
-body { margin: 0; width: 340px; background: #262514; color: #f1ead2; font: 15px/1.4 Jost, 'Helvetica Neue', Arial, sans-serif; }
+body { margin: 0; width: 360px; background: #262514; color: #f1ead2; font: 15px/1.4 Jost, 'Helvetica Neue', Arial, sans-serif; }
 header { display: flex; align-items: center; gap: 10px; padding: 16px 18px 0; }
 h1 { margin: 0; font-size: 20px; font-weight: 400; color: #ffd84a; }
 main { padding: 8px 18px 18px; }
@@ -13,3 +13,13 @@ button { width: 100%; min-height: 42px; margin-top: 8px; border-radius: 999px; b
 button.quiet { border: 1px solid #ffd84a; background: none; color: #ffd84a; }
 button:disabled { opacity: .6; cursor: default; }
 button:focus-visible { outline: 2px solid #f1ead2; outline-offset: 2px; }
+ul.wide li { grid-template-columns: 1fr auto; }
+ul.wide span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+ul.sites { max-height: none; }
+ul.sites li { display: block; padding: 0; }
+ul.sites label { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: 10px; min-height: 36px; cursor: pointer; }
+ul.sites small { color: #cfc6a4; }
+input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: #ffd84a; }
+main > label { display: grid; gap: 4px; margin: 10px 0; font-size: 13px; color: #cfc6a4; }
+input[type="text"], input[type="date"] { min-height: 40px; box-sizing: border-box; width: 100%; padding: 0 12px; border-radius: 12px; border: 1px solid rgba(241, 234, 210, .35); background: #34331f; color: #f1ead2; font: inherit; font-size: 15px; color-scheme: dark; }
+input:focus-visible { outline: 2px solid #ffd84a; outline-offset: 2px; }

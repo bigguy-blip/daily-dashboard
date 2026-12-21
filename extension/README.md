@@ -1,27 +1,40 @@
 # Daily Dashboard Importer
 
-A Chrome extension that brings your Robinhood holdings into the dashboard without a file. It works in Chrome (and Edge) on a computer.
+A browser extension that fills the dashboard from apps you are already signed in to. No Google Client ID, no Microsoft app registration, no files. It works in Chrome and Edge on a computer.
 
-## Install
-1. Download and unzip the extension folder.
+## Install or update
+1. Download [extension.zip](../extension.zip) and unzip it.
 2. Open `chrome://extensions` and turn on **Developer mode** (top right).
-3. Click **Load unpacked** and choose the unzipped `extension` folder.
+3. First time: click **Load unpacked** and choose the unzipped `extension` folder. Updating: replace the files in the folder you loaded before, then click the round arrow on the extension's card. Keeping the same folder keeps your settings.
 4. Click the puzzle icon in the toolbar and pin **Daily Dashboard Importer**.
 
 ## Use
-1. Sign in to Robinhood and open your **Investing** page (robinhood.com/account/investing). Click the extension's icon.
-2. Open your dashboard and click the icon there, then **Bring them in**. Check the list and confirm.
-3. Optional: click **Update automatically from now on** and allow the two sites. After you confirm the first automatic update, looking at your Robinhood holdings is all it takes.
+1. Open your dashboard, click the icon and turn on your apps. Chrome asks you to allow those sites.
+2. Click **Update everything now**. It opens each app that is on in the background, reads it and closes it again.
+3. Confirm once in the dashboard. After that, apps update whenever you have them open, about every 5 minutes.
 
-The dashboard has to be the hosted version. `Dashboard-preview.html` opened from disk can't receive holdings.
+On any other website, the icon saves the page, or the text you selected, as a task.
 
-## What it can and can't see
-- It reads the holdings table shown on the page: symbol, shares, price and average cost. It makes no requests to Robinhood and never reads passwords, cookies or sign-in tokens.
-- Until automatic updates are on, it can only see a tab at the moment you click its icon there. With them on, it can read robinhood.com and your dashboard's site, nothing else.
-- It never opens or reloads Robinhood by itself. It reads pages you open.
-- The extension sends nothing outside your browser. The dashboard then treats the holdings like any others, including device sync if you use it.
+## What it reads
+| App | Page | What it takes |
+|---|---|---|
+| Gmail, Outlook mail | Inbox, first page | Sender, subject, preview line, date, unread |
+| Google Calendar, Outlook Calendar | The days on screen | Title, date and time |
+| Google Tasks, Microsoft To Do (Planned) | Open tasks | Title and due date |
+| Google Classroom | To-do: Assigned and Missing | Title, class and due date |
+| Canvas (`*.instructure.com`) | Dashboard to-do list | Title, class and due date |
+| Robinhood | Investing | Symbol, shares, price, average cost |
+
+## Privacy
+- It reads what is on the page. It never reads passwords, cookies, sign-in tokens or the body of an email.
+- It can only see the sites you turned on, plus a page where you click its icon.
+- It opens pages only when you press **Update everything now**, and never opens Robinhood by itself.
+- It sends nothing outside your browser. If you use the dashboard's device sync, calendars and tasks go to your own Drive or OneDrive like the rest. Mail does not.
 
 ## Known limits
-- Only the account shown on the page is read. Options aren't included.
-- Each row is checked: shares × price has to match the value Robinhood shows. Rows that don't match are left out and named.
-- If Robinhood redesigns the page, reading may stop working until `reader.js` is updated. The CSV import in Finances still works.
+- Extensions don't run on phones.
+- It reads only. Finishing a task in the dashboard hides it there, so finish it in the app too.
+- Pages need to be in English. If a site changes its layout, that app stops updating until `collect.js` is fixed. The dashboard keeps the last good data.
+- Schools and workplaces can block extensions or outside tools. Leave an app off if yours doesn't allow this. The extension doesn't try to get around a block.
+- If you also sign in to Google or Microsoft inside the dashboard, that is used instead and nothing shows twice.
+- Robinhood: only the account on the page is read, options aren't included, and rows whose numbers don't add up are left out and named.

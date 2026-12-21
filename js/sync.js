@@ -4,6 +4,7 @@ import { google } from './integrations/google.js';
 import { microsoft } from './integrations/microsoft.js';
 import { icsfeed } from './integrations/icsfeed.js';
 import { apple } from './integrations/apple.js';
+import { browser } from './integrations/browser.js';
 import { addDays } from './classifier.js';
 
 export const providers = { google, microsoft };
@@ -62,24 +63,25 @@ async function runProvider(p, r, onChange) {
 }
 
 export function allEmails() {
-  return Object.values(getState().cache.emails).flat();
+  const cached = getState().cache.emails;
+  return [...Object.entries(cached).filter(([k]) => !k.startsWith('ext:')).flatMap(([, v]) => v), ...browser.emails(cached)];
 }
 export function allRemoteEvents() {
-  return Object.values(getState().cache.events).flat();
+  return [...Object.values(getState().cache.events).flat(), ...browser.events()];
 }
-// Tasks from Google Tasks, Microsoft To Do and Apple Reminders.
+// Tasks from Google Tasks, Microsoft To Do, Apple Reminders and the browser extension.
 export function externalTasks() {
   const s = getState();
-  return [...Object.values(s.cache.tasks).flat(), ...apple.tasks()].filter((t) => !s.done[t.id]);
+  return [...Object.values(s.cache.tasks).flat(), ...apple.tasks(), ...browser.tasks()].filter((t) => !s.done[t.id]);
 }
 export function hasAnyConnection() {
   const s = getState();
-  return !!(s.connections.google || s.connections.microsoft || s.ics.length || s.apple.items.length);
+  return !!(s.connections.google || s.connections.microsoft || s.ics.length || s.apple.items.length || Object.keys(s.ext).length);
 }
 
 export async function completeExternal(task) {
   update((s) => { s.done[task.id] = Date.now(); });       // hide right away, on every device
-  if (task.source === 'apple') return;                       // Apple can't be written back from the web
+  if (!providers[task.source]) return;                       // Apple and pages read by the extension can't be written back
   try {
     await providers[task.source].completeTask(task);
     update((s) => { s.cache.tasks[task.source] = (s.cache.tasks[task.source] || []).filter((t) => t.id !== task.id); }, { fromSync: true });

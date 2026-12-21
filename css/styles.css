@@ -376,3 +376,4 @@ input:not([type=checkbox]):not([type=color]), select, textarea { background: var
 .flower-art, #buds { position: absolute; inset: 0; will-change: transform; pointer-events: none; }
 .bud { pointer-events: auto; }
 .art, .bl, .panel { will-change: transform; }
+.logo.x { background: #34331f; color: #ffd84a; border: 1px solid #ffd84a; }
