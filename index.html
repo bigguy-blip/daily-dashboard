@@ -6,7 +6,7 @@
   <title>Daily Dashboard</title>
   <meta name="description" content="Tasks, email, reminders, calendar and finances in one customizable dashboard.">
   <meta name="daily-dashboard" content="holdings-v1">
-  <meta name="theme-color" content="#4f6bff">
+  <meta name="theme-color" content="#34331f">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -14,21 +14,44 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Dashboard">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500;600&display=swap">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
-  <header class="top">
-    <div class="brand"><img src="icons/icon.svg" alt="" width="28" height="28"><span>Daily Dashboard</span><time id="clock"></time></div>
-    <nav>
-      <div class="seg" role="group" aria-label="View"><button data-act="view" data-v="dashboard">Dashboard</button><button data-act="view" data-v="today">Today</button></div>
-      <button class="btn primary" data-act="new-task" title="New task (N)" aria-label="New task">+<span class="lbl"> Task</span></button>
-      <button class="icon" id="sync" data-act="sync" title="Sync now" aria-label="Sync now">⟳</button>
-      <button class="btn" data-act="open-connections" aria-label="Connections"><span aria-hidden="true">🔗</span><span class="lbl">Connections</span></button>
-      <button class="icon" data-act="open-customize" title="Customize" aria-label="Customize">⚙︎</button>
-    </nav>
-  </header>
-  <p id="banner" class="banner" hidden>You're looking at sample email and calendar data. <button class="link" data-act="open-connections">Connect your accounts</button> to see your own.</p>
-  <main id="grid"></main>
+  <div class="app" id="app">
+    <header class="top">
+      <div class="when">
+        <h1 id="today-date">Today</h1>
+        <p class="hint" id="hint">Tap a bloom to open it</p>
+        <button class="whole" id="whole" data-act="bloom-close" hidden>Show the whole flower</button>
+      </div>
+      <nav>
+        <span class="chip" id="sync-chip"></span>
+        <time id="clock"></time>
+        <button class="btn primary" data-act="new-task" title="New task (N)" aria-label="New task">+<span class="lbl"> Task</span></button>
+        <button class="icon" id="sync" data-act="sync" title="Sync now" aria-label="Sync now">⟳</button>
+        <button class="icon" data-act="open-customize" title="Customize" aria-label="Customize">⚙︎</button>
+      </nav>
+    </header>
+    <p id="banner" class="banner" hidden>You're looking at sample email and calendar data. <button class="link" data-act="open-connections">Connect your accounts</button> to see your own.</p>
+    <main class="stage" id="stage">
+      <div class="art" id="art">
+        <button class="awaybtn" data-act="bloom-close" aria-label="Close the bloom and show the whole flower" tabindex="-1"></button>
+        <div class="flower-art"></div>
+        <div class="bl" id="bloom" hidden aria-hidden="true"></div>
+        <div id="buds"></div>
+      </div>
+      <aside class="card panel" id="panel" aria-labelledby="panel-title">
+        <header class="phead">
+          <div><p class="kick" id="panel-kick"></p><h2 id="panel-title"></h2></div>
+          <button class="icon x" data-act="bloom-close" aria-label="Close">✕</button>
+        </header>
+        <div class="body" id="panel-body"></div>
+      </aside>
+    </main>
+  </div>
 
   <dialog id="dlg">
     <header><h2 id="dlg-title"></h2><button class="icon" data-act="close" aria-label="Close">✕</button></header>
