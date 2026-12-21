@@ -107,11 +107,20 @@ export function createFlower({ app, art, buds, bloom, onOpen, onClose }) {
   function paintBuds(counts, hidden) {
     const html = BUDS.filter((b) => !hidden.includes(b.id)).map((b) => {
       const n = counts[b.id];
-      const on = st.open && st.cur === b.id;
-      return `<button class="bud${b.left ? ' l' : ''}${on ? ' on' : ''}" style="left:${b.x}%;top:${b.y}%" data-act="bud" data-v="${b.id}" aria-label="${on ? 'Close' : 'Open'} ${esc(b.label)}" aria-expanded="${on}">`
+      return `<button class="bud${b.left ? ' l' : ''}" style="left:${b.x}%;top:${b.y}%" data-act="bud" data-v="${b.id}" aria-label="${esc(b.label)}">`
         + `<span class="dot"></span><span class="lbl">${esc(b.label)}${n ? `<b>${esc(n)}</b>` : ''}</span></button>`;
     }).join('');
     if (buds._html !== html) { buds.innerHTML = html; buds._html = html; }
+    markBud();
+  }
+
+  // Marks the open bud without redrawing the buds, so their pulses keep running smoothly.
+  function markBud() {
+    for (const el of buds.children) {
+      const on = st.open && st.cur === el.dataset.v;
+      el.classList.toggle('on', on);
+      el.setAttribute('aria-expanded', on);
+    }
   }
 
   function open(id) {
@@ -124,11 +133,12 @@ export function createFlower({ app, art, buds, bloom, onOpen, onClose }) {
     bloom.style.left = `${b.x}%`;
     bloom.style.top = `${b.y}%`;
     bloom.innerHTML = `<svg viewBox="-80 -75 180 160" width="252" height="224" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${LILIES[st.lily]}</svg>`;
+    onOpen(id);
+    markBud();
     bloom.hidden = false;
     app.classList.remove('rev');
     app.classList.add('open');
     app.classList.toggle('k1', st.k);
-    onOpen(id);
   }
 
   function close() {
