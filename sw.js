@@ -1,5 +1,5 @@
 // Offline support: caches the app itself (never your email or calendar data).
-const VERSION = 'dash-v4';
+const VERSION = 'dash-v5';
 const SHELL = ['./', 'index.html', 'css/styles.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
   'js/app.js', 'js/store.js', 'js/classifier.js', 'js/quickadd.js', 'js/ics.js', 'js/sync.js', 'js/samples.js', 'js/reminders.js',
   'js/integrations/google.js', 'js/integrations/microsoft.js', 'js/integrations/icsfeed.js', 'js/integrations/apple.js', 'js/cloudsync.js', 'js/finance.js'];

@@ -1,0 +1,15 @@
+/* Same colors as the flower design */
+body { margin: 0; width: 340px; background: #262514; color: #f1ead2; font: 15px/1.4 Jost, 'Helvetica Neue', Arial, sans-serif; }
+header { display: flex; align-items: center; gap: 10px; padding: 16px 18px 0; }
+h1 { margin: 0; font-size: 20px; font-weight: 400; color: #ffd84a; }
+main { padding: 8px 18px 18px; }
+p { margin: 8px 0; }
+.soft { color: #cfc6a4; font-size: 13px; }
+.bad { color: #ffb38a; }
+ul { list-style: none; margin: 10px 0; padding: 0; max-height: 240px; overflow: auto; scrollbar-color: #6b6540 transparent; }
+li { display: grid; grid-template-columns: 4.5em 1fr auto; gap: 8px; padding: 7px 0; border-top: 1px solid rgba(241, 234, 210, .12); }
+li b { font-weight: 500; color: #ffd84a; }
+button { width: 100%; min-height: 42px; margin-top: 8px; border-radius: 999px; border: 0; background: #ffd84a; color: #262514; font: inherit; cursor: pointer; }
+button.quiet { border: 1px solid #ffd84a; background: none; color: #ffd84a; }
+button:disabled { opacity: .6; cursor: default; }
+button:focus-visible { outline: 2px solid #f1ead2; outline-offset: 2px; }
