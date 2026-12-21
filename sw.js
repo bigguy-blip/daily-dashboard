@@ -1,7 +1,7 @@
 // Offline support: caches the app itself (never your email or calendar data).
-const VERSION = 'dash-v6';
-const SHELL = ['./', 'index.html', 'css/styles.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
-  'js/app.js', 'js/store.js', 'js/classifier.js', 'js/quickadd.js', 'js/ics.js', 'js/sync.js', 'js/samples.js', 'js/reminders.js',
+const VERSION = 'dash-v7';
+const SHELL = ['./', 'index.html', 'css/styles.css', 'css/styles.css?v=6', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
+  'js/app.js', 'js/app.js?v=6', 'js/store.js', 'js/classifier.js', 'js/quickadd.js', 'js/ics.js', 'js/sync.js', 'js/samples.js', 'js/reminders.js',
   'js/integrations/google.js', 'js/integrations/microsoft.js', 'js/integrations/icsfeed.js', 'js/integrations/apple.js', 'js/cloudsync.js', 'js/finance.js', 'js/flower.js'];
 
 self.addEventListener('install', (e) => {
@@ -14,7 +14,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  e.respondWith(fetch(e.request).then((res) => {
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then((res) => {
     if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(e.request, copy)); }
     return res;
   }).catch(() => caches.match(e.request, { ignoreSearch: true }).then((r) => r || caches.match('index.html'))));
