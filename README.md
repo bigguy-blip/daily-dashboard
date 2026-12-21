@@ -26,7 +26,7 @@ Open **Connections** in the dashboard. Each card has step-by-step setup.
 | Apple / iCloud Calendar | Public calendar link or .ics file | None |
 | Apple Reminders | A free Apple Shortcut hands them over (Apple offers no web access) | A 3-minute Shortcut, steps in the app |
 | Canvas, school, team or any other calendar | .ics link or file | None |
-| Robinhood | Import the account activity CSV report (Robinhood offers no read API to outside apps) | None |
+| Robinhood | A 3-step guide in Finances opens Robinhood's report page, tells you what to pick, reminds you when the report should be ready, and imports the CSV (Robinhood offers no read API to outside apps) | None |
 | Live stock prices | Free Finnhub API key (crypto prices need nothing) | A 1-minute sign-up |
 
 All data stays on the device in the browser's storage. The dashboard only talks to Google and Microsoft directly, plus the price services (Finnhub for stocks, CoinGecko for crypto), which receive only ticker symbols.

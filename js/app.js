@@ -9,7 +9,7 @@ import { google } from './integrations/google.js';
 import { icsfeed } from './integrations/icsfeed.js';
 import { sampleEmails, sampleEvents } from './samples.js';
 import { startReminderLoop, askPermission } from './reminders.js';
-import { ACCOUNT_TYPES, DEBT, SPEND_CATS, fmtMoney, num, portfolio, netWorth, refreshQuotes, readRobinhoodCSV, applyRobinhood, nextDue, unpaidBills, markPaid, monthSpend } from './finance.js';
+import { ACCOUNT_TYPES, DEBT, SPEND_CATS, fmtMoney, num, portfolio, netWorth, refreshQuotes, readRobinhoodCSV, applyRobinhood, RH_REPORTS, RH_HELP, nextDue, unpaidBills, markPaid, monthSpend } from './finance.js';
 
 // ---------- helpers ----------
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -367,7 +367,7 @@ const billWhen = (days) => (days < 0 ? `${-days} day${days === -1 ? '' : 's'} ov
 W.finance = () => {
   const tabs = [['overview', 'Overview'], ['invest', 'Investments'], ['bills', 'Bills'], ['spend', 'Spending']];
   const hide = S().hideMoney;
-  const head = `<div class="toolbar"><div class="chips">${tabs.map(([v, l]) => `<button class="chip ${ui.finTab === v ? 'on' : ''}" data-act="fin-tab" data-v="${v}">${l}</button>`).join('')}</div>
+  const head = `<div class="toolbar"><div class="chips scroll">${tabs.map(([v, l]) => `<button class="chip ${ui.finTab === v ? 'on' : ''}" data-act="fin-tab" data-v="${v}">${l}</button>`).join('')}</div>
     <button class="icon" data-act="fin-hide" title="${hide ? 'Show amounts' : 'Hide amounts'}" aria-label="${hide ? 'Show amounts' : 'Hide amounts'}">${hide ? '🙈' : '👁️'}</button></div>`;
   return head + FIN[ui.finTab]();
 };
@@ -381,7 +381,7 @@ FIN.overview = () => {
   const bills = unpaidBills().filter((x) => x.days <= 14).slice(0, 4);
   const empty = !st.accounts.length && !st.holdings.length && !st.bills.length && !st.spend.length;
   return `
-    ${empty ? '<p class="note">Add your accounts, import your Robinhood portfolio, and track bills and spending, all in one place. <button class="link" data-act="fin-setup">Get started</button></p>' : ''}
+    ${empty ? '<p class="note">Add your accounts, bring in your Robinhood portfolio, and track bills and spending, all in one place. <button class="link" data-act="rh-import">Connect Robinhood</button> · <button class="link" data-act="edit-account">Add an account</button></p>' : ''}
     <div class="stats">
       <div class="stat"><b>${esc(fmtMoney(nw.total, false))}</b><span>net worth</span></div>
       <button class="stat" data-act="fin-tab" data-v="invest"><b>${esc(fmtMoney(p.value, false))}</b><span>invested${p.live ? `<br><em class="${tone(p.dayChange)}">${esc(signed(p.dayChange))} today</em>` : ''}</span></button>
@@ -395,9 +395,42 @@ FIN.overview = () => {
         <b class="amt ${DEBT.includes(a.type) ? 'bad' : ''}">${DEBT.includes(a.type) ? '−' : ''}${esc(fmtMoney(Math.abs(a.balance)))}</b></li>`).join('')}
       ${!st.accounts.length && !p.value ? '<li class="empty">No accounts yet.</li>' : ''}
     </ul>
-    <div class="actions left"><button class="btn small" data-act="edit-account">+ Account</button><button class="btn small" data-act="rh-import">Import Robinhood</button></div>
+    <div class="actions left"><button class="btn small" data-act="edit-account">+ Account</button><button class="btn small" data-act="rh-import">${S().rhImported ? 'Update Robinhood' : 'Connect Robinhood'}</button></div>
     ${bills.length ? `<h3 class="sec">Upcoming bills</h3><ul class="list fin">${bills.map(billRow).join('')}</ul>` : ''}`;
 };
+
+
+// Step-by-step guide that walks the user through Robinhood's report screens and back.
+function rhGuide() {
+  const s = S();
+  const g = s.rhGuide || { step: 1 };
+  const step = g.step || 1;
+  const cls = (n) => (n < step ? 'done' : n === step ? 'cur' : 'todo');
+  const head = (n, title) => `<button class="rhnum" ${n < step ? `data-act="rh-step" data-v="${n}" title="Go back to this step"` : 'tabindex="-1"'}>${n < step ? '✓' : n}</button><b class="rhtitle">${title}</b>`;
+  const waited = g.requested ? Math.round((Date.now() - g.requested) / 6e4) : 0;
+  return `<div class="rhguide">
+    <div class="rhtop"><b>${g.updating ? 'Update your Robinhood holdings' : 'Connect Robinhood'}</b><span class="muted small">Step ${step} of 3</span>
+      ${g.updating ? '<button class="link small" data-act="rh-cancel">Cancel</button>' : ''}</div>
+    <div class="meter rh"><span style="width:${((step - 1) / 3) * 100 + 8}%"></span></div>
+    <ol class="rhsteps">
+      <li class="${cls(1)}">${head(1, 'Open your Robinhood reports')}
+        ${step === 1 ? `<div class="rhbody"><p>This button opens <b>Reports</b> in the Robinhood app on your phone, or on robinhood.com on a computer. Sign in if asked.</p>
+          <div class="actions left"><button class="btn primary" data-act="rh-open" data-v="2">Open Robinhood reports ↗</button><button class="link small" data-act="rh-step" data-v="3">I already have the CSV file</button></div>
+          <details><summary class="small">The button didn't open the right page?</summary><p class="small">In Robinhood tap <b>Account</b> → <b>Menu</b> (☰) → <b>Reports and statements</b> → <b>Reports</b>. On the website there's no Menu step. <a href="${RH_HELP}" target="_blank" rel="noopener">Robinhood's help page</a></p></details></div>` : ''}</li>
+      <li class="${cls(2)}">${head(2, 'Ask Robinhood for your report')}
+        ${step === 2 ? `<div class="rhbody"><p>Tap <b>Generate new report</b>, then fill in:</p>
+          <ul class="rhfields"><li><span>Account</span><b>Your investing account</b></li><li><span>Start date</span><div><b>The earliest date it allows</b><br><small class="muted">the day you opened your account</small></div></li><li><span>End date</span><b>Today</b></li></ul>
+          <p>Then tap <b>Generate report</b>. Starting from your first day matters, so the dashboard sees every buy and gets your share counts right.</p>
+          <p class="muted small">Robinhood usually takes about 2 hours (up to 24) and notifies you when it's ready.</p>
+          <div class="actions left"><button class="btn primary" data-act="rh-requested">Done, remind me in 2 hours</button><button class="btn" data-act="rh-open">Open Robinhood reports ↗</button></div></div>` : ''}</li>
+      <li class="${cls(3)}">${head(3, 'Download it and bring it here')}
+        ${step === 3 ? `<div class="rhbody">${g.requested ? `<p class="muted small">Requested ${waited < 1 ? 'just now' : waited < 60 ? `${waited} min ago` : `${Math.round(waited / 60)} h ago`}.${waited < 120 ? ' It may not be ready yet.' : ''}</p>` : ''}
+          <p>When it's ready, open <b>Reports</b> again, tap your report and download the <b>CSV</b>. Then choose it below. On a phone it's usually in <b>Files → Downloads</b>.</p>
+          <div class="actions left"><button class="btn" data-act="rh-open">Open Robinhood reports ↗</button></div>
+          <label class="dropzone"><input type="file" accept=".csv,text/csv" data-act="rh-file" hidden><span class="big">📄</span><b>Choose the Robinhood CSV</b><span class="muted small">or drop it here</span></label>
+          <p class="muted small">The file stays on this device. Crypto isn't in this report, so add coins with + Holding.</p></div>` : ''}</li>
+    </ol></div>`;
+}
 
 FIN.invest = () => {
   const st = getState();
@@ -406,27 +439,27 @@ FIN.invest = () => {
   const stocks = st.holdings.some((h) => h.kind !== 'crypto');
   const age = st.cache.quotesAt ? Math.round((Date.now() - st.cache.quotesAt) / 6e4) : null;
   return `
+    ${!s.rhImported || s.rhGuide?.updating ? rhGuide() : ''}
     ${st.cache.quoteError ? `<p class="note bad">${esc(st.cache.quoteError)} <button class="link" data-act="fin-setup">Fix</button></p>` : ''}
     ${stocks && !s.finnhubKey ? '<p class="note">Stock prices are from your last import. <button class="link" data-act="fin-setup">Turn on live prices</button> (free).</p>' : ''}
-    <div class="stats">
+    ${p.total ? `<div class="stats">
       <div class="stat"><b>${esc(fmtMoney(p.value, false))}</b><span>total value</span></div>
       <div class="stat"><b class="${tone(p.dayChange)}">${p.live ? esc(signed(p.dayChange)) : '—'}</b><span>today</span></div>
       <div class="stat"><b class="${tone(p.gain)}">${p.total ? esc(signed(p.gain)) : '—'}</b><span>total gain ${esc(pct(p.gainPct))}</span></div>
-    </div>
+    </div>` : ''}
     <ul class="list fin">
       ${p.rows.map((r) => `<li data-act="edit-holding" data-id="${esc(r.h.id)}" class="click">
         <div class="sym">${esc(r.h.symbol)}</div>
         <div class="grow"><div class="meta"><span>${esc(+r.h.shares.toFixed(4))} ${r.h.kind === 'crypto' ? '' : 'sh'} @ ${esc(fmtMoney(r.price))}</span>${r.h.account ? `<span class="tag">${esc(r.h.account)}</span>` : ''}</div>
           <div class="meta">${r.dayPct != null ? `<span class="${tone(r.dayPct)}">${esc(pct(r.dayPct))} today</span>` : ''}${r.gain != null ? `<span class="${tone(r.gain)}">${esc(signed(r.gain))} (${esc(pct(r.gainPct))}) total</span>` : ''}</div></div>
-        <b class="amt">${esc(fmtMoney(r.value))}</b></li>`).join('') || '<li class="empty">No holdings yet. Import your Robinhood report or add one.</li>'}
+        <b class="amt">${esc(fmtMoney(r.value))}</b></li>`).join('') || (S().rhImported ? '<li class="empty">No holdings yet.</li>' : '<li class="empty">No holdings yet. Follow the steps above, or add one by hand.</li>')}
     </ul>
     <div class="actions left">
-      <button class="btn small primary" data-act="rh-import">Import Robinhood</button>
       <button class="btn small" data-act="edit-holding">+ Holding</button>
       ${st.holdings.length ? `<button class="btn small" data-act="fin-quotes">Refresh prices</button>` : ''}
       ${age != null && st.holdings.length ? `<span class="muted small">Prices ${age < 1 ? 'just now' : `${age} min ago`}</span>` : ''}
     </div>
-    ${s.rhImported ? `<p class="muted small">Robinhood imported ${esc(fmtDay(s.rhImported, { month: 'short', day: 'numeric' }))}. Import a new report after you trade.</p>` : ''}`;
+    ${s.rhImported && !s.rhGuide?.updating ? `<p class="note rhdone">✓ Robinhood imported ${esc(fmtDay(s.rhImported, { month: 'short', day: 'numeric' }))}. After you buy or sell, <button class="link" data-act="rh-import">update your holdings</button>.</p>` : ''}`;
 };
 
 function billRow({ b, days }) {
@@ -557,14 +590,8 @@ function financeSetupDialog() {
   const s = S();
   openDialog('Finances setup', `
     <section class="conn"><h3>Robinhood</h3>
-      <p class="muted">Robinhood doesn't let outside apps read your account (its only API is for crypto trading, and its official partners such as Plaid need a paid server). So the dashboard reads the activity report Robinhood lets you download. Nothing is sent anywhere.</p>
-      <ol class="steps">
-        <li>In the Robinhood app or at robinhood.com, open <b>Account → Reports and statements → Reports</b>.</li>
-        <li>Choose <b>Generate new report</b> and pick a date range from <b>when you opened the account</b> to today, so every buy is included.</li>
-        <li>When it's ready, download the CSV and choose it below.</li>
-      </ol>
-      <label class="btn primary">Choose Robinhood CSV<input type="file" accept=".csv,text/csv" data-act="rh-file" hidden></label>
-      <p class="muted small">Holdings, shares and average cost are worked out from your buys, sells and splits. Crypto isn't in this report, so add coins with + Holding.</p>
+      <p class="muted">Robinhood doesn't let outside apps read your account (its only API is for crypto trading, and its partners such as Plaid need a paid server). Instead, a 3-step guide takes you to Robinhood's report page and back, and the dashboard reads the file. Nothing is sent anywhere.</p>
+      <div class="actions left"><button class="btn primary" data-act="rh-import">${s.rhImported ? 'Update Robinhood holdings' : 'Start the Robinhood guide'}</button></div>
     </section>
     <section class="conn"><h3>Live stock prices</h3>
       <p class="muted">Crypto prices update on their own. For live stock and ETF prices, get a free key at <a href="https://finnhub.io/register" target="_blank" rel="noopener">finnhub.io</a> (sign up, then copy the API key from the dashboard) and paste it here.</p>
@@ -814,7 +841,27 @@ const actions = {
   'fin-hide': () => update((s) => { s.settings.hideMoney = !s.settings.hideMoney; }),
   'fin-setup': () => financeSetupDialog(),
   'fin-quotes': () => { refreshQuotes(true).then(() => { const e = getState().cache.quoteError; toast(e || 'Prices updated', e ? 'bad' : ''); }); },
-  'rh-import': () => financeSetupDialog(),
+  'rh-import': () => {
+    if (dlg().open) dlg().close();
+    ui.finTab = 'invest';
+    update((s) => { s.settings.rhGuide = { step: 1, updating: !!s.settings.rhImported, requested: 0 }; s.settings.hidden = s.settings.hidden.filter((w) => w !== 'finance'); });
+    requestAnimationFrame(() => $('#w-finance')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  },
+  'rh-open': (el) => {
+    window.open(RH_REPORTS, '_blank', 'noopener');
+    if (el.dataset.v) update((s) => { s.settings.rhGuide = { ...s.settings.rhGuide, step: +el.dataset.v }; });
+  },
+  'rh-step': (el) => update((s) => { s.settings.rhGuide = { ...s.settings.rhGuide, step: +el.dataset.v }; }),
+  'rh-cancel': () => update((s) => { s.settings.rhGuide = { step: 1, updating: false, requested: 0 }; }),
+  'rh-requested': () => {
+    const at = new Date(Date.now() + 2 * 36e5);
+    update((s) => {
+      s.settings.rhGuide = { ...s.settings.rhGuide, step: 3, requested: Date.now() };
+      s.reminders.push({ id: uid(), title: 'Download your Robinhood report and import it in Finances', at: at.toISOString(), repeat: 'none', done: false });
+    });
+    toast(`I'll remind you at ${fmtTime(at)}. Come back to step 3 when Robinhood says it's ready.`);
+    if ('Notification' in window && Notification.permission === 'default') askPermission();
+  },
   'rh-apply': () => { if (ui.rhPending) { applyRobinhood(ui.rhPending); toast(`Imported ${ui.rhPending.holdings.length} Robinhood holdings`); ui.rhPending = null; ui.finTab = 'invest'; } dlg().close(); },
   'edit-account': (el) => accountDialog(getState().accounts.find((x) => x.id === el.dataset.id)),
   'del-account': (el) => { update((s) => { s.accounts = s.accounts.filter((x) => x.id !== el.dataset.id); }); dlg().close(); },
@@ -1001,6 +1048,18 @@ document.addEventListener('submit', async (ev) => {
     try { await icsfeed.addUrl(f.name, f.url, f.color); toast('Calendar added'); await doSync(); connectionsDialog(); } catch (err) { toast(err.message, 'bad'); btn.disabled = false; btn.textContent = 'Add link'; }
   }
   render();
+});
+
+// drag a Robinhood CSV onto the guide's drop zone
+document.addEventListener('dragover', (ev) => { const z = ev.target.closest?.('.dropzone'); if (z) { ev.preventDefault(); z.classList.add('over'); } });
+document.addEventListener('dragleave', (ev) => ev.target.closest?.('.dropzone')?.classList.remove('over'));
+document.addEventListener('drop', async (ev) => {
+  const z = ev.target.closest?.('.dropzone');
+  if (!z) return;
+  ev.preventDefault(); z.classList.remove('over');
+  const f = ev.dataTransfer.files[0];
+  if (!f) return;
+  try { rhPreviewDialog(readRobinhoodCSV(await f.text())); } catch (err) { toast(err.message, 'bad'); }
 });
 
 // Google sign-ins expire hourly; the browser only allows a silent renewal during a tap, so use the next one.

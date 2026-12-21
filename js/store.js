@@ -37,6 +37,7 @@ const defaults = () => ({
     monthlyBudget: 0,
     hideMoney: false,       // blur amounts on this device
     rhImported: 0,          // last Robinhood report import
+    rhGuide: { step: 1, updating: false, requested: 0 }, // where the user is in the Robinhood import guide
   },
   settingsUpdated: 0,
   tasks: [],

@@ -99,6 +99,9 @@ export async function refreshQuotes(force = false) {
 }
 
 // ---------- Robinhood import ----------
+// Opens Robinhood's account activity reports: the app on a phone, robinhood.com on a computer.
+export const RH_REPORTS = 'https://applink.robinhood.com/account_activity_reports';
+export const RH_HELP = 'https://robinhood.com/us/en/support/articles/reports-and-statements/';
 // Robinhood has no public API that outside apps may use to read a portfolio, so we read the
 // "Account activity" CSV report that Robinhood lets you download.
 export function parseCSV(text) {
@@ -177,6 +180,7 @@ export function applyRobinhood(result, mode = 'replace') {
     }
     s.holdings = [...byId.values()];
     s.settings.rhImported = Date.now();
+    s.settings.rhGuide = { step: 1, updating: false, requested: 0 };
   });
   refreshQuotes(true);
 }
