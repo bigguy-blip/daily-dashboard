@@ -9,12 +9,13 @@ export const WIDGETS = {
   calendar: 'Calendar',
   inbox: 'Inbox',
   reminders: 'Reminders',
+  finance: 'Finances',
 };
 
 // Collections that are synced between devices, merged item by item.
-export const SYNCED = ['tasks', 'reminders', 'events', 'rules', 'ics'];
+export const SYNCED = ['tasks', 'reminders', 'events', 'rules', 'ics', 'accounts', 'holdings', 'bills', 'spend'];
 // Settings that stay on this device only.
-const LOCAL_SETTINGS = ['syncVia', 'view'];
+const LOCAL_SETTINGS = ['syncVia', 'view', 'hideMoney'];
 
 const defaults = () => ({
   settings: {
@@ -32,6 +33,10 @@ const defaults = () => ({
     corsProxy: '',
     syncVia: 'off',         // off | google | microsoft
     view: 'dashboard',      // dashboard | today
+    finnhubKey: '',         // free key for live stock prices
+    monthlyBudget: 0,
+    hideMoney: false,       // blur amounts on this device
+    rhImported: 0,          // last Robinhood report import
   },
   settingsUpdated: 0,
   tasks: [],
@@ -39,11 +44,15 @@ const defaults = () => ({
   events: [],               // events created inside the dashboard
   rules: [],                // user email rules {id, field, contains, category}
   ics: [],                  // calendar links/files {id, name, url|text, color}
+  accounts: [],             // {id, name, type, balance}
+  holdings: [],             // {id, symbol, shares, cost (avg per share), price (last known), kind, account}
+  bills: [],                // {id, name, amount, day, autopay, paid: 'YYYY-MM'}
+  spend: [],                // {id, date, amount, category, note}
   apple: { items: [], updated: 0 },  // Apple Reminders imported through Shortcuts
   done: {},                 // id -> time, for imported tasks completed here (Apple)
   tombstones: {},           // id -> time deleted
   connections: { google: null, microsoft: null },
-  cache: { emails: {}, events: {}, tasks: {}, synced: {} }, // keyed by source id
+  cache: { emails: {}, events: {}, tasks: {}, synced: {}, quotes: {}, quotesAt: 0, quoteError: '' }, // keyed by source id
   cloud: { lastSync: 0, error: '' },
 });
 

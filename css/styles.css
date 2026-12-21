@@ -226,3 +226,27 @@ details ol { padding-left: 20px; margin: 8px 0; display: grid; gap: 4px; }
   .row2 { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; scroll-behavior: auto !important; } }
+
+/* finances */
+.small { font-size: 13px; }
+p.small { margin: 8px 0 0; }
+#w-finance .sec { margin-top: 14px; }
+#w-finance .stat b { font-size: 20px; overflow-wrap: anywhere; }
+.fin .amt { font-variant-numeric: tabular-nums; white-space: nowrap; align-self: center; }
+.fin .amt.bad { color: var(--bad); }
+.fin .meta span.ok { color: var(--ok); } .fin .meta span.bad { color: var(--bad); }
+.fin li.click, .fin .click { cursor: pointer; }
+.fin li.click:hover { background: var(--soft); border-radius: 8px; }
+.fin li > .btn.small { align-self: center; }
+.sym { font-weight: 700; min-width: 58px; align-self: center; font-variant-numeric: tabular-nums; }
+.spendform { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.spendform #fin-amt { flex: 0 0 100px; } .spendform #fin-note { flex: 1 1 150px; width: auto; } .spendform select { flex: 1 1 auto; }
+.stat em { font-style: normal; font-weight: 600; }
+.budget { margin: 6px 0 10px; }
+.budget .row { gap: 8px; font-size: 14px; flex-wrap: wrap; }
+.budget .grow { flex: 1; }
+.meter { height: 8px; background: var(--soft); border-radius: 99px; overflow: hidden; margin-top: 6px; }
+.meter span { display: block; height: 100%; background: var(--ok); border-radius: 99px; }
+.meter span.near { background: var(--warn); } .meter span.over { background: var(--bad); }
+.catsum { margin-bottom: 6px; }
+.catsum .chip { cursor: default; }

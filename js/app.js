@@ -9,6 +9,7 @@ import { google } from './integrations/google.js';
 import { icsfeed } from './integrations/icsfeed.js';
 import { sampleEmails, sampleEvents } from './samples.js';
 import { startReminderLoop, askPermission } from './reminders.js';
+import { ACCOUNT_TYPES, DEBT, SPEND_CATS, fmtMoney, num, portfolio, netWorth, refreshQuotes, readRobinhoodCSV, applyRobinhood, nextDue, unpaidBills, markPaid, monthSpend } from './finance.js';
 
 // ---------- helpers ----------
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -16,7 +17,7 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const safeUrl = (u) => (/^https:\/\//i.test(u || '') ? u : '');
 const S = () => getState().settings;
 const ui = { calMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1), calDay: isoDate(new Date()),
-  inboxTab: 'all', inboxSort: 'priority', taskFilter: 'all', taskSort: 'due', showDone: false };
+  inboxTab: 'all', inboxSort: 'priority', taskFilter: 'all', taskSort: 'due', showDone: false, finTab: 'overview' };
 
 const timeFmt = () => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hour12: !S().clock24 });
 const fmtTime = (d) => timeFmt().format(new Date(d));
@@ -157,6 +158,13 @@ function rankToday() {
     const m = mins(r.at);
     items.push({ kind: 'reminder', r, score: m <= 60 ? 85 : 60, badge: until(Math.max(m, 0)), cls: m <= 60 ? 'warn' : '', sub: `Reminder · ${fmtTime(r.at)}` });
   }
+  for (const { b, days } of unpaidBills()) {
+    if (days > 2 || (b.autopay && days !== 0)) continue;
+    const amt = b.amount ? ` · ${fmtMoney(b.amount)}` : '';
+    if (days < 0) items.push({ kind: 'bill', b, score: 99, badge: 'Bill overdue', cls: 'bad', sub: `Was due ${fmtDay(nextDue(b), { month: 'short', day: 'numeric' })}${amt}` });
+    else if (days === 0) items.push({ kind: 'bill', b, score: b.autopay ? 30 : 88, badge: b.autopay ? 'Autopay today' : 'Bill due today', cls: b.autopay ? '' : 'warn', sub: `Bill${amt}` });
+    else items.push({ kind: 'bill', b, score: 50, badge: days === 1 ? 'Bill tomorrow' : `Bill in ${days} days`, cls: '', sub: `Bill${amt}` });
+  }
   const recent = now - 3 * 864e5;
   for (const m of emails()) {
     if (new Date(m.date) < recent) continue;
@@ -177,6 +185,9 @@ function focusRow(it) {
   if (it.kind === 'event') {
     const title = safeUrl(it.e.link) ? `<a href="${esc(it.e.link)}" target="_blank" rel="noopener">${esc(it.e.title)}</a>` : esc(it.e.title);
     return `<li class="prio"><span class="ico">📅</span><span class="bar" style="background:${esc(it.e.color || 'var(--accent)')}"></span><div class="grow"><div class="title">${title}</div><div class="meta"><span>${esc(it.sub)}</span></div></div>${badge}</li>`;
+  }
+  if (it.kind === 'bill') {
+    return `<li class="prio"><span class="ico">🧾</span><div class="grow"><div class="title">${esc(it.b.name)}</div><div class="meta"><span>${esc(it.sub)}</span><button class="link" data-act="bill-paid" data-id="${esc(it.b.id)}">Mark paid</button></div></div>${badge}</li>`;
   }
   if (it.kind === 'reminder') {
     return `<li class="prio"><span class="ico">⏰</span><div class="grow"><div class="title">${esc(it.r.title)}</div><div class="meta"><span>${esc(it.sub)}</span></div></div>${badge}</li>`;
@@ -346,6 +357,114 @@ W.reminders = () => {
     </ul>`;
 };
 
+
+// ---------- finances ----------
+const pct = (x) => (x == null || !isFinite(x) ? '' : `${x >= 0 ? '+' : ''}${(x * 100).toFixed(2)}%`);
+const tone = (x) => (x > 0.005 ? 'ok' : x < -0.005 ? 'bad' : 'muted');
+const signed = (x) => `${x >= 0 ? '+' : '−'}${fmtMoney(Math.abs(x))}`;
+const billWhen = (days) => (days < 0 ? `${-days} day${days === -1 ? '' : 's'} overdue` : days === 0 ? 'Due today' : days === 1 ? 'Due tomorrow' : `Due in ${days} days`);
+
+W.finance = () => {
+  const tabs = [['overview', 'Overview'], ['invest', 'Investments'], ['bills', 'Bills'], ['spend', 'Spending']];
+  const hide = S().hideMoney;
+  const head = `<div class="toolbar"><div class="chips">${tabs.map(([v, l]) => `<button class="chip ${ui.finTab === v ? 'on' : ''}" data-act="fin-tab" data-v="${v}">${l}</button>`).join('')}</div>
+    <button class="icon" data-act="fin-hide" title="${hide ? 'Show amounts' : 'Hide amounts'}" aria-label="${hide ? 'Show amounts' : 'Hide amounts'}">${hide ? '🙈' : '👁️'}</button></div>`;
+  return head + FIN[ui.finTab]();
+};
+const FIN = {};
+
+FIN.overview = () => {
+  const st = getState();
+  const nw = netWorth();
+  const p = portfolio();
+  const sp = monthSpend();
+  const bills = unpaidBills().filter((x) => x.days <= 14).slice(0, 4);
+  const empty = !st.accounts.length && !st.holdings.length && !st.bills.length && !st.spend.length;
+  return `
+    ${empty ? '<p class="note">Add your accounts, import your Robinhood portfolio, and track bills and spending, all in one place. <button class="link" data-act="fin-setup">Get started</button></p>' : ''}
+    <div class="stats">
+      <div class="stat"><b>${esc(fmtMoney(nw.total, false))}</b><span>net worth</span></div>
+      <button class="stat" data-act="fin-tab" data-v="invest"><b>${esc(fmtMoney(p.value, false))}</b><span>invested${p.live ? `<br><em class="${tone(p.dayChange)}">${esc(signed(p.dayChange))} today</em>` : ''}</span></button>
+      <button class="stat ${sp.budget && sp.left < 0 ? 'bad' : ''}" data-act="fin-tab" data-v="spend"><b>${esc(fmtMoney(sp.total, false))}</b><span>spent this month${sp.budget ? ` of ${esc(fmtMoney(sp.budget, false))}` : ''}</span></button>
+    </div>
+    <h3 class="sec">Accounts</h3>
+    <ul class="list fin">
+      ${p.value ? `<li data-act="fin-tab" data-v="invest" class="click"><span class="ico">📈</span><div class="grow"><div class="title">Investments</div><div class="meta"><span>${p.total} holding${p.total === 1 ? '' : 's'}</span></div></div><b class="amt">${esc(fmtMoney(p.value))}</b></li>` : ''}
+      ${st.accounts.map((a) => `<li data-act="edit-account" data-id="${esc(a.id)}" class="click"><span class="ico">${{ cash: '🏦', savings: '🐖', invest: '💵', credit: '💳', loan: '📄', other: '💰' }[a.type] || '💰'}</span>
+        <div class="grow"><div class="title">${esc(a.name)}</div><div class="meta"><span>${esc(ACCOUNT_TYPES[a.type])}</span>${a.asOf ? `<span>updated ${esc(fmtDay(a.asOf, { month: 'short', day: 'numeric' }))}</span>` : ''}</div></div>
+        <b class="amt ${DEBT.includes(a.type) ? 'bad' : ''}">${DEBT.includes(a.type) ? '−' : ''}${esc(fmtMoney(Math.abs(a.balance)))}</b></li>`).join('')}
+      ${!st.accounts.length && !p.value ? '<li class="empty">No accounts yet.</li>' : ''}
+    </ul>
+    <div class="actions left"><button class="btn small" data-act="edit-account">+ Account</button><button class="btn small" data-act="rh-import">Import Robinhood</button></div>
+    ${bills.length ? `<h3 class="sec">Upcoming bills</h3><ul class="list fin">${bills.map(billRow).join('')}</ul>` : ''}`;
+};
+
+FIN.invest = () => {
+  const st = getState();
+  const p = portfolio();
+  const s = S();
+  const stocks = st.holdings.some((h) => h.kind !== 'crypto');
+  const age = st.cache.quotesAt ? Math.round((Date.now() - st.cache.quotesAt) / 6e4) : null;
+  return `
+    ${st.cache.quoteError ? `<p class="note bad">${esc(st.cache.quoteError)} <button class="link" data-act="fin-setup">Fix</button></p>` : ''}
+    ${stocks && !s.finnhubKey ? '<p class="note">Stock prices are from your last import. <button class="link" data-act="fin-setup">Turn on live prices</button> (free).</p>' : ''}
+    <div class="stats">
+      <div class="stat"><b>${esc(fmtMoney(p.value, false))}</b><span>total value</span></div>
+      <div class="stat"><b class="${tone(p.dayChange)}">${p.live ? esc(signed(p.dayChange)) : '—'}</b><span>today</span></div>
+      <div class="stat"><b class="${tone(p.gain)}">${p.total ? esc(signed(p.gain)) : '—'}</b><span>total gain ${esc(pct(p.gainPct))}</span></div>
+    </div>
+    <ul class="list fin">
+      ${p.rows.map((r) => `<li data-act="edit-holding" data-id="${esc(r.h.id)}" class="click">
+        <div class="sym">${esc(r.h.symbol)}</div>
+        <div class="grow"><div class="meta"><span>${esc(+r.h.shares.toFixed(4))} ${r.h.kind === 'crypto' ? '' : 'sh'} @ ${esc(fmtMoney(r.price))}</span>${r.h.account ? `<span class="tag">${esc(r.h.account)}</span>` : ''}</div>
+          <div class="meta">${r.dayPct != null ? `<span class="${tone(r.dayPct)}">${esc(pct(r.dayPct))} today</span>` : ''}${r.gain != null ? `<span class="${tone(r.gain)}">${esc(signed(r.gain))} (${esc(pct(r.gainPct))}) total</span>` : ''}</div></div>
+        <b class="amt">${esc(fmtMoney(r.value))}</b></li>`).join('') || '<li class="empty">No holdings yet. Import your Robinhood report or add one.</li>'}
+    </ul>
+    <div class="actions left">
+      <button class="btn small primary" data-act="rh-import">Import Robinhood</button>
+      <button class="btn small" data-act="edit-holding">+ Holding</button>
+      ${st.holdings.length ? `<button class="btn small" data-act="fin-quotes">Refresh prices</button>` : ''}
+      ${age != null && st.holdings.length ? `<span class="muted small">Prices ${age < 1 ? 'just now' : `${age} min ago`}</span>` : ''}
+    </div>
+    ${s.rhImported ? `<p class="muted small">Robinhood imported ${esc(fmtDay(s.rhImported, { month: 'short', day: 'numeric' }))}. Import a new report after you trade.</p>` : ''}`;
+};
+
+function billRow({ b, days }) {
+  return `<li><span class="ico">🧾</span><div class="grow click" data-act="edit-bill" data-id="${esc(b.id)}"><div class="title">${esc(b.name)}</div>
+    <div class="meta"><span class="due ${days < 0 ? 'bad' : days <= 2 ? 'warn' : ''}">${esc(billWhen(days))}</span><span>${esc(fmtDay(nextDue(b), { month: 'short', day: 'numeric' }))}</span>${b.autopay ? '<span class="tag">autopay</span>' : ''}</div></div>
+    ${b.amount ? `<b class="amt">${esc(fmtMoney(b.amount))}</b>` : ''}<button class="btn small" data-act="bill-paid" data-id="${esc(b.id)}">Paid</button></li>`;
+}
+
+FIN.bills = () => {
+  const list = unpaidBills();
+  const monthly = getState().bills.reduce((n, b) => n + (+b.amount || 0), 0);
+  return `
+    ${list.length ? `<p class="muted small">${list.length} bill${list.length === 1 ? '' : 's'} · ${esc(fmtMoney(monthly))} a month. Bills due within 2 days show in Today's priorities.</p>` : ''}
+    <ul class="list fin">${list.map(billRow).join('') || '<li class="empty">No bills yet. Add rent, phone, subscriptions and card payments to never miss one.</li>'}</ul>
+    <div class="actions left"><button class="btn small primary" data-act="edit-bill">+ Bill</button></div>`;
+};
+
+FIN.spend = () => {
+  const sp = monthSpend();
+  const used = sp.budget ? Math.min(1, sp.total / sp.budget) : 0;
+  const cats = Object.entries(sp.byCat).sort((a, b) => b[1] - a[1]);
+  return `
+    <form class="spendform" data-form="spend">
+      <input id="fin-amt" name="amount" inputmode="decimal" placeholder="$0.00" required aria-label="Amount">
+      <input id="fin-note" name="note" placeholder="What for?" aria-label="Note">
+      <select name="category" aria-label="Category">${Object.entries(SPEND_CATS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
+      <button class="btn primary">Add</button>
+    </form>
+    ${sp.budget ? `<div class="budget"><div class="row"><b>${esc(fmtMoney(sp.total))}</b><span class="muted">of ${esc(fmtMoney(sp.budget))} budget</span><span class="grow"></span>
+      <span class="${sp.left < 0 ? 'bad' : 'muted'}">${sp.left < 0 ? `${esc(fmtMoney(-sp.left))} over` : `${esc(fmtMoney(sp.left))} left · ${esc(fmtMoney(sp.left / sp.daysLeft))}/day`}</span></div>
+      <div class="meter"><span style="width:${(used * 100).toFixed(1)}%" class="${used >= 1 ? 'over' : used > 0.85 ? 'near' : ''}"></span></div></div>`
+    : '<p class="note">Set a monthly budget to see how much you have left. <button class="link" data-act="fin-setup">Set budget</button></p>'}
+    ${cats.length ? `<div class="chips catsum">${cats.map(([k, v]) => `<span class="chip">${esc(SPEND_CATS[k] || k)} <small>${esc(fmtMoney(v, false))}</small></span>`).join('')}</div>` : ''}
+    <ul class="list fin">${sp.list.map((x) => `<li><span class="ico">${esc((SPEND_CATS[x.category] || '📦').split(' ')[0])}</span><div class="grow"><div class="title">${esc(x.note || (SPEND_CATS[x.category] || '').slice(2) || 'Spending')}</div>
+      <div class="meta"><span>${esc(fmtDay(dayOf(x.date), { month: 'short', day: 'numeric' }))}</span></div></div><b class="amt">${esc(fmtMoney(x.amount))}</b>
+      <button class="icon" data-act="del-spend" data-id="${esc(x.id)}" aria-label="Delete">✕</button></li>`).join('') || '<li class="empty">Nothing logged this month.</li>'}</ul>`;
+};
+
 // ---------- render ----------
 let cloudBusy = false;
 let raf;
@@ -430,6 +549,75 @@ function eventDialog() {
       <label>Location<input name="location"></label>
       <label class="check"><input type="checkbox" name="ics"> Also save to my phone or computer calendar</label>
       <div class="actions"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn primary">Save</button></div>
+    </form>`);
+}
+
+
+function financeSetupDialog() {
+  const s = S();
+  openDialog('Finances setup', `
+    <section class="conn"><h3>Robinhood</h3>
+      <p class="muted">Robinhood doesn't let outside apps read your account (its only API is for crypto trading, and its official partners such as Plaid need a paid server). So the dashboard reads the activity report Robinhood lets you download. Nothing is sent anywhere.</p>
+      <ol class="steps">
+        <li>In the Robinhood app or at robinhood.com, open <b>Account → Reports and statements → Reports</b>.</li>
+        <li>Choose <b>Generate new report</b> and pick a date range from <b>when you opened the account</b> to today, so every buy is included.</li>
+        <li>When it's ready, download the CSV and choose it below.</li>
+      </ol>
+      <label class="btn primary">Choose Robinhood CSV<input type="file" accept=".csv,text/csv" data-act="rh-file" hidden></label>
+      <p class="muted small">Holdings, shares and average cost are worked out from your buys, sells and splits. Crypto isn't in this report, so add coins with + Holding.</p>
+    </section>
+    <section class="conn"><h3>Live stock prices</h3>
+      <p class="muted">Crypto prices update on their own. For live stock and ETF prices, get a free key at <a href="https://finnhub.io/register" target="_blank" rel="noopener">finnhub.io</a> (sign up, then copy the API key from the dashboard) and paste it here.</p>
+      <label>Finnhub API key<input data-setting="finnhubKey" value="${esc(s.finnhubKey)}" placeholder="Paste your free key" autocomplete="off"></label>
+    </section>
+    <section class="conn"><h3>Budget</h3>
+      <label>Monthly spending budget ($)<input data-setting="monthlyBudget" inputmode="decimal" value="${esc(s.monthlyBudget || '')}" placeholder="e.g. 800"></label>
+    </section>`);
+}
+
+function rhPreviewDialog(result) {
+  const total = result.holdings.reduce((n, h) => n + h.shares * h.price, 0);
+  ui.rhPending = result;
+  openDialog('Import Robinhood', `
+    <p>Found <b>${result.holdings.length}</b> current holding${result.holdings.length === 1 ? '' : 's'} from ${result.trades} trades${result.from ? `, ${esc(fmtDay(result.from, { month: 'short', day: 'numeric', year: 'numeric' }))} to ${esc(fmtDay(result.to, { month: 'short', day: 'numeric', year: 'numeric' }))}` : ''}.
+    ${result.dividends ? `You earned ${esc(fmtMoney(result.dividends))} in dividends in this period.` : ''}</p>
+    <ul class="list fin">${result.holdings.map((h) => `<li><div class="sym">${esc(h.symbol)}</div><div class="grow"><div class="meta"><span>${esc(+h.shares.toFixed(4))} sh</span><span>avg cost ${esc(fmtMoney(h.cost))}</span></div></div><b class="amt">${esc(fmtMoney(h.shares * h.price))}</b></li>`).join('') || '<li class="empty">No open positions in this report.</li>'}</ul>
+    <p class="muted small">Values use the last trade price in the report (${esc(fmtMoney(total))} total) until live prices load. If a holding is missing or its share count looks low, the report probably starts after your first buy: generate one from the day you opened the account.</p>
+    <div class="actions"><button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="rh-apply">Replace my Robinhood holdings</button></div>`);
+}
+
+function accountDialog(a = {}) {
+  openDialog(a.id ? 'Edit account' : 'New account', `
+    <form data-form="account" data-id="${esc(a.id || '')}" class="stack">
+      <label>Name<input name="name" value="${esc(a.name || '')}" placeholder="e.g. Chase checking" required></label>
+      <div class="row2"><label>Type<select name="type">${Object.entries(ACCOUNT_TYPES).map(([k, l]) => `<option value="${k}" ${a.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label>Balance ($)<input name="balance" inputmode="decimal" value="${esc(a.balance ?? '')}" placeholder="0.00" required></label></div>
+      <p class="muted small">For credit cards and loans, enter what you owe. Update balances whenever you check your bank.</p>
+      <div class="actions">${a.id ? `<button type="button" class="btn danger" data-act="del-account" data-id="${esc(a.id)}">Delete</button>` : ''}<button type="button" class="btn" data-act="close">Cancel</button><button class="btn primary">Save</button></div>
+    </form>`);
+}
+
+function holdingDialog(h = {}) {
+  openDialog(h.id ? `Edit ${h.symbol}` : 'New holding', `
+    <form data-form="holding" data-id="${esc(h.id || '')}" class="stack">
+      <div class="row2"><label>Symbol<input name="symbol" value="${esc(h.symbol || '')}" placeholder="AAPL or BTC" required autocapitalize="characters"></label>
+      <label>Type<select name="kind"><option value="stock">Stock / ETF</option><option value="crypto" ${h.kind === 'crypto' ? 'selected' : ''}>Crypto</option></select></label></div>
+      <div class="row2"><label>Shares / coins<input name="shares" inputmode="decimal" value="${esc(h.shares ?? '')}" required></label>
+      <label>Average cost per share ($)<input name="cost" inputmode="decimal" value="${esc(h.cost || '')}" placeholder="optional"></label></div>
+      <div class="row2"><label>Account<input name="account" value="${esc(h.account || 'Robinhood')}"></label>
+      <label>Price if not live ($)<input name="price" inputmode="decimal" value="${esc(h.price || '')}" placeholder="optional"></label></div>
+      <div class="actions">${h.id ? `<button type="button" class="btn danger" data-act="del-holding" data-id="${esc(h.id)}">Delete</button>` : ''}<button type="button" class="btn" data-act="close">Cancel</button><button class="btn primary">Save</button></div>
+    </form>`);
+}
+
+function billDialog(b = {}) {
+  openDialog(b.id ? 'Edit bill' : 'New bill', `
+    <form data-form="bill" data-id="${esc(b.id || '')}" class="stack">
+      <label>Name<input name="name" value="${esc(b.name || '')}" placeholder="e.g. Rent, Phone, Spotify" required></label>
+      <div class="row2"><label>Amount ($)<input name="amount" inputmode="decimal" value="${esc(b.amount || '')}" placeholder="optional"></label>
+      <label>Due on day of month<input name="day" type="number" min="1" max="31" value="${esc(b.day || new Date().getDate())}" required></label></div>
+      <label class="check"><input type="checkbox" name="autopay" ${b.autopay ? 'checked' : ''}> Autopay is on (only remind me on the day)</label>
+      <div class="actions">${b.id ? `<button type="button" class="btn danger" data-act="del-bill" data-id="${esc(b.id)}">Delete</button>` : ''}<button type="button" class="btn" data-act="close">Cancel</button><button class="btn primary">Save</button></div>
     </form>`);
 }
 
@@ -564,6 +752,7 @@ function refreshDialog() {
   if (!dlg().open) return;
   if (t === 'Connections') connectionsDialog();
   else if (t === 'Customize') customizeDialog();
+  else if (t === 'Finances setup') financeSetupDialog();
 }
 
 // ---------- actions ----------
@@ -621,6 +810,20 @@ const actions = {
   'reconnect-ms': () => providers.microsoft.connect().catch((err) => toast(err.message, 'bad')),
   'copy-link': async (el) => { try { await navigator.clipboard.writeText(el.dataset.v); toast('Copied'); } catch { toast(el.dataset.v); } },
   'new-task': () => taskDialog(),
+  'fin-tab': (el) => { ui.finTab = el.dataset.v; if (ui.finTab === 'invest') refreshQuotes(); },
+  'fin-hide': () => update((s) => { s.settings.hideMoney = !s.settings.hideMoney; }),
+  'fin-setup': () => financeSetupDialog(),
+  'fin-quotes': () => { refreshQuotes(true).then(() => { const e = getState().cache.quoteError; toast(e || 'Prices updated', e ? 'bad' : ''); }); },
+  'rh-import': () => financeSetupDialog(),
+  'rh-apply': () => { if (ui.rhPending) { applyRobinhood(ui.rhPending); toast(`Imported ${ui.rhPending.holdings.length} Robinhood holdings`); ui.rhPending = null; ui.finTab = 'invest'; } dlg().close(); },
+  'edit-account': (el) => accountDialog(getState().accounts.find((x) => x.id === el.dataset.id)),
+  'del-account': (el) => { update((s) => { s.accounts = s.accounts.filter((x) => x.id !== el.dataset.id); }); dlg().close(); },
+  'edit-holding': (el) => holdingDialog(getState().holdings.find((x) => x.id === el.dataset.id)),
+  'del-holding': (el) => { update((s) => { s.holdings = s.holdings.filter((x) => x.id !== el.dataset.id); }); dlg().close(); },
+  'edit-bill': (el) => billDialog(getState().bills.find((x) => x.id === el.dataset.id)),
+  'del-bill': (el) => { update((s) => { s.bills = s.bills.filter((x) => x.id !== el.dataset.id); }); dlg().close(); },
+  'bill-paid': (el) => { const b = getState().bills.find((x) => x.id === el.dataset.id); markPaid(el.dataset.id); if (b) toast(`${b.name} marked paid. Next one ${fmtDay(nextDue(getState().bills.find((x) => x.id === b.id)), { month: 'short', day: 'numeric' })}.`); },
+  'del-spend': (el) => update((s) => { s.spend = s.spend.filter((x) => x.id !== el.dataset.id); }),
   'cal-prev': () => { ui.calMonth = new Date(ui.calMonth.getFullYear(), ui.calMonth.getMonth() - 1, 1); },
   'cal-next': () => { ui.calMonth = new Date(ui.calMonth.getFullYear(), ui.calMonth.getMonth() + 1, 1); },
   'cal-today': () => { const n = new Date(); ui.calMonth = new Date(n.getFullYear(), n.getMonth(), 1); ui.calDay = isoDate(n); },
@@ -679,7 +882,8 @@ document.addEventListener('change', async (ev) => {
   const el = ev.target;
   if (el.dataset.setting) {
     const key = el.dataset.setting;
-    const v = el.type === 'checkbox' ? el.checked : key === 'weekStart' ? +el.value : el.value;
+    const v = el.type === 'checkbox' ? el.checked : key === 'weekStart' ? +el.value : key === 'monthlyBudget' ? Math.max(0, num(el.value)) : el.value;
+    if (key === 'finnhubKey') { update((s) => { s.settings.finnhubKey = el.value.trim(); }); refreshQuotes(true); return; }
     update((s) => { s.settings[key] = v; });
     return;
   }
@@ -698,6 +902,10 @@ document.addEventListener('change', async (ev) => {
       icsfeed.addFile(form.name.value || f.name.replace(/\.ics$/i, ''), await f.text(), form.color.value);
       toast('Calendar imported'); await doSync(); connectionsDialog();
     } catch (err) { toast(err.message, 'bad'); }
+  }
+  if (act === 'rh-file' && el.files[0]) {
+    try { rhPreviewDialog(readRobinhoodCSV(await el.files[0].text())); } catch (err) { toast(err.message, 'bad'); }
+    el.value = '';
   }
   if (act === 'import' && el.files[0]) {
     try { importData(await el.files[0].text()); toast('Backup restored'); dlg().close(); } catch (err) { toast(err.message, 'bad'); }
@@ -742,6 +950,46 @@ document.addEventListener('submit', async (ev) => {
     form.reset();
     if ('Notification' in window && Notification.permission === 'default') askPermission();
   }
+  if (kind === 'account') {
+    update((s) => {
+      let a = s.accounts.find((x) => x.id === form.dataset.id);
+      if (!a) { a = { id: uid() }; s.accounts.push(a); }
+      Object.assign(a, { name: f.name.trim(), type: f.type, balance: Math.abs(num(f.balance)) * (num(f.balance) < 0 && !DEBT.includes(f.type) ? -1 : 1), asOf: Date.now() });
+    });
+    dlg().close();
+  }
+  if (kind === 'holding') {
+    const symbol = f.symbol.trim().toUpperCase().replace(/[^A-Z0-9.\-]/g, '');
+    if (!symbol || !(num(f.shares) > 0)) { toast('Enter a symbol and a number of shares', 'bad'); return; }
+    update((s) => {
+      let h = s.holdings.find((x) => x.id === form.dataset.id);
+      if (!h) { h = { id: uid() }; s.holdings.push(h); }
+      Object.assign(h, { symbol, kind: f.kind, shares: num(f.shares), cost: num(f.cost) || 0, price: num(f.price) || h.price || 0, account: f.account.trim() });
+    });
+    dlg().close();
+    refreshQuotes(true);
+  }
+  if (kind === 'bill') {
+    const day = Math.min(31, Math.max(1, Math.round(num(f.day)) || 1));
+    update((s) => {
+      let b = s.bills.find((x) => x.id === form.dataset.id);
+      if (!b) {
+        // a new bill whose day already passed this month is treated as paid for this month
+        const now = new Date();
+        b = { id: uid(), paid: day < now.getDate() ? `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}` : '' };
+        s.bills.push(b);
+      }
+      Object.assign(b, { name: f.name.trim(), amount: num(f.amount) || 0, day, autopay: !!f.autopay });
+    });
+    dlg().close();
+  }
+  if (kind === 'spend') {
+    const amount = Math.abs(num(f.amount));
+    if (!amount) { toast('Enter an amount', 'bad'); return; }
+    update((s) => { s.spend.push({ id: uid(), date: isoDate(new Date()), amount, category: f.category, note: f.note.trim(), created: Date.now() }); });
+    form.reset();
+    form.amount.focus();
+  }
   if (kind === 'apple') {
     const n = apple.import(f.text || '');
     toast(n ? `Imported ${n} reminders` : 'Nothing to import', n ? '' : 'bad');
@@ -785,6 +1033,8 @@ setInterval(render, 30000); // keep clock, "today" and overdue labels fresh
   startCloudSync((b) => { cloudBusy = b; render(); refreshDialog(); });
   startReminderLoop((title) => toast(`⏰ ${title}`, 'remind'));
   if (hasAnyConnection()) doSync();
+  refreshQuotes();
+  setInterval(() => { if (!document.hidden) refreshQuotes(); }, 60 * 1000);
   setInterval(() => { if (hasAnyConnection() && !document.hidden) doSync(); }, 10 * 60 * 1000);
 })();
 

@@ -1,6 +1,6 @@
 # Daily Dashboard
 
-One customizable page for tasks, email, reminders and your calendar. It's an installable web app (a PWA), so the same app runs on Mac, iPhone, iPad, Windows and Android.
+One customizable page for tasks, email, reminders, your calendar and your finances. It's an installable web app (a PWA), so the same app runs on Mac, iPhone, iPad, Windows and Android.
 
 ## Try it now
 Open **Dashboard-preview.html** in any browser. Tasks, reminders, the calendar, customization and .ics calendar import all work, and sample email/calendar data is shown. Signing in to Gmail or Outlook needs the hosted version, because Google and Microsoft only allow sign-in from a real web address.
@@ -26,8 +26,10 @@ Open **Connections** in the dashboard. Each card has step-by-step setup.
 | Apple / iCloud Calendar | Public calendar link or .ics file | None |
 | Apple Reminders | A free Apple Shortcut hands them over (Apple offers no web access) | A 3-minute Shortcut, steps in the app |
 | Canvas, school, team or any other calendar | .ics link or file | None |
+| Robinhood | Import the account activity CSV report (Robinhood offers no read API to outside apps) | None |
+| Live stock prices | Free Finnhub API key (crypto prices need nothing) | A 1-minute sign-up |
 
-All data stays on the device in the browser's storage. The dashboard only talks to Google and Microsoft directly, never to any other server.
+All data stays on the device in the browser's storage. The dashboard only talks to Google and Microsoft directly, plus the price services (Finnhub for stocks, CoinGecko for crypto), which receive only ticker symbols.
 
 ## Sync across devices
 Turn it on in Connections after connecting Google or Microsoft. Tasks, reminders, events, email rules, calendar links, Apple Reminders and settings are saved as one small file in a private app folder in your own Google Drive or OneDrive, and merged change by change, so edits on two devices never overwrite each other. It's free and no other server is involved.
@@ -38,6 +40,7 @@ Turn it on in Connections after connecting Google or Microsoft. Tasks, reminders
 - **Email**: inboxes from every connected account merged, auto-sorted into Action needed, School, Work, Finance, Personal, Social, Updates and Promotions. Sort by importance, date, unread or sender. Change an email's category and a rule is saved so that sender always goes there. "Make task" turns an email into a task and guesses the due date.
 - **Reminders**: one-time or repeating (daily, weekdays, weekly, monthly), with notifications. 📲 saves any reminder to the phone or computer's own calendar with an alert, so it fires even when the dashboard is closed.
 - **Calendar**: month view with every connected calendar plus task due dates, a day agenda, and events you add yourself (optionally saved to your device calendar too).
+- **Finances**: net worth across checking, savings, credit cards and loans; an investments list with live prices, today's change and total gain; Robinhood import that works out your holdings and average cost from your buys, sells and splits; monthly bills with due dates, autopay and "Paid" (bills due within 2 days show in Today's priorities); spending log with a monthly budget, daily allowance and category totals. 👁️ hides all amounts on that device.
 - **Customize**: show, hide, reorder and widen widgets; light/dark/auto theme; accent color; week start; 24-hour clock; backup and restore to move data between devices.
 - Works offline once loaded. Keyboard: `N` new task, `/` jump to quick add.
 
@@ -48,5 +51,6 @@ Each connection is a small module in `js/integrations/` with `connect()`, `disco
 - Google sign-ins in web apps last one hour; the dashboard renews it on your next tap. Microsoft sign-ins renew on their own for about a day, then need a Reconnect.
 - Apple reminders ticked off in the dashboard are hidden everywhere but must also be ticked off in Reminders.
 - Notifications while the app is fully closed need a push server, so use 📲 (device calendar) for must-not-miss alerts.
+- Robinhood holdings update when you import a new report; the report must start from your first buy to get share counts right. Crypto and options aren't in that report, so add coins by hand.
 - iCloud blocks websites from reading calendar links directly. Import the .ics file, or set a CORS proxy in Connections.
 - Repeating events from .ics files support the common patterns (daily, weekly with days, monthly, yearly); time zones in .ics files are read as your local time.
