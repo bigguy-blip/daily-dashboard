@@ -230,8 +230,8 @@ details ol { padding-left: 20px; margin: 8px 0; display: grid; gap: 4px; }
 /* finances */
 .small { font-size: 13px; }
 p.small { margin: 8px 0 0; }
-#w-finance .sec { margin-top: 14px; }
-#w-finance .stat b { font-size: 20px; overflow-wrap: anywhere; }
+#panel .sec { margin-top: 14px; }
+#panel .stat b { font-size: 20px; overflow-wrap: anywhere; }
 .fin .amt { font-variant-numeric: tabular-nums; white-space: nowrap; align-self: center; }
 .fin .amt.bad { color: var(--bad); }
 .fin .meta span.ok { color: var(--ok); } .fin .meta span.bad { color: var(--bad); }
@@ -272,5 +272,102 @@ p.small { margin: 8px 0 0; }
 .dropzone:hover, .dropzone.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .dropzone .big { font-size: 26px; }
 .note.rhdone { margin-top: 10px; }
-#w-finance .stat b { white-space: nowrap; overflow-wrap: normal; }
-@container (max-width: 400px) { #w-finance .stat b { font-size: 16px; } #w-finance .stat { padding: 8px; } }
+#panel .stat b { white-space: nowrap; overflow-wrap: normal; }
+@container (max-width: 400px) { #panel .stat b { font-size: 16px; } #panel .stat { padding: 8px; } }
+
+/* ---------- the flower ---------- */
+:root:root:root { --bg: #34331f; --card: #262514; --text: #f1ead2; --muted: #cfc6a4; --line: #4b4930; --soft: #3a3922;
+  --accent: #ffd84a; --bad: #ff9b85; --warn: #ffc861; --ok: #9fd37a; --shadow: none; color-scheme: dark;
+  font-family: Jost, "Helvetica Neue", Arial, sans-serif; }
+body { font-size: 16px; overflow-x: clip; }
+.btn.primary { color: #262514; }
+.btn { background: transparent; }
+input:not([type=checkbox]):not([type=color]), select, textarea { background: var(--bg); }
+.app { position: relative; min-height: 100vh; min-height: 100dvh; container: app / inline-size; padding: 0 clamp(16px, 4vw, 48px) 32px; }
+.app .top { position: static; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; padding: 20px 0 0; max-width: 1240px; margin: 0 auto;
+  align-items: flex-end; flex-wrap: wrap; transition: opacity .4s; }
+.when h1 { margin: 0; font-size: clamp(30px, 4vw, 44px); line-height: 1.05; font-weight: 300; }
+.hint { margin: 6px 0 0; color: var(--muted); }
+.whole { margin-top: 6px; min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--accent); background: none; color: var(--accent); cursor: pointer; }
+.app nav { flex-wrap: wrap; justify-content: flex-end; }
+.app nav time { color: var(--muted); font-size: 14px; }
+.chip { color: var(--muted); font-size: 14px; display: inline-flex; align-items: center; gap: 6px; }
+.chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.app .banner { max-width: 1240px; margin: 12px auto 0; background: var(--card); border: 1px solid var(--line); }
+
+.stage { position: relative; max-width: 1240px; margin: 12px auto 0; }
+.art { position: relative; width: 100%; max-width: min(780px, 80vh); aspect-ratio: 1 / 1; margin: 0 auto; transition: transform .6s cubic-bezier(.3,.7,.2,1); transform-origin: 50% 50%; }
+.flower-art svg { display: block; }
+.awaybtn { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; padding: 0; background: none; cursor: zoom-out; border-radius: 24px; }
+.awaybtn[hidden] { display: none; }
+
+.bud { position: absolute; width: 48px; height: 48px; margin: -24px 0 0 -24px; border: 0; background: none; border-radius: 50%; cursor: pointer; display: grid; place-items: center; padding: 0; color: var(--text); }
+.bud .dot { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--accent); background: var(--bg); box-shadow: 0 0 0 4px rgba(52,51,31,.55); }
+.bud.on .dot { background: var(--accent); }
+.bud::before { content: ""; position: absolute; inset: 8px; border-radius: 50%; border: 1px solid var(--accent); animation: pulse 2.8s ease-out infinite; }
+@keyframes pulse { from { transform: scale(.5); opacity: .9; } to { transform: scale(1.6); opacity: 0; } }
+.bud .lbl { position: absolute; left: 42px; top: 50%; transform: translateY(-50%); white-space: nowrap; font-size: 14px; background: rgba(38,37,20,.88); padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(255,216,74,.35); }
+.bud.l .lbl { left: auto; right: 42px; }
+.bud .lbl b { font-weight: 500; color: var(--accent); margin-left: 5px; }
+.bud:focus-visible, .whole:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.app.open .bud.on .lbl, .app.open .bud.on::before, .app.rev .bud.on .lbl, .app.rev .bud.on::before { opacity: 0; transition: opacity .3s; }
+
+.panel { position: absolute; top: 0; right: 0; bottom: 0; width: 420px; overflow: auto; border: 1px solid rgba(255,216,74,.28); border-radius: 22px; padding: 20px; scrollbar-color: #6b6540 transparent; }
+.app:not(.open):not(.rev) .panel { display: none; }
+.phead { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+.phead .kick { margin: 0; font-size: 14px; color: var(--muted); }
+.phead h2 { font-size: 30px; line-height: 1.1; font-weight: 400; color: var(--accent); }
+.phead .x { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); }
+
+/* desktop: the flower moves aside for the panel */
+.app.open .art { transform: translateX(-216px) scale(.72); transition-delay: .5s; }
+.app.rev .art { transition-delay: .5s; }
+.app.open .panel { animation: p0 .5s cubic-bezier(.2,.8,.2,1) .7s both; }
+.app.open.k1 .panel { animation-name: p1; }
+.app.rev .panel { animation: p2 .5s cubic-bezier(.2,.8,.2,1) .4s reverse both; }
+
+/* the lily that grows from a bud */
+@keyframes p0{from{opacity:0;transform:translateX(36px)}to{opacity:1;transform:none}}@keyframes p1{from{opacity:0;transform:translateX(36px)}to{opacity:1;transform:none}}
+@keyframes q2{from{transform:translateY(100%)}to{transform:none}}@keyframes q0{from{transform:translateY(100%)}to{transform:none}}@keyframes q1{from{transform:translateY(100%)}to{transform:none}}
+.bl{position:absolute;width:252px;height:224px;margin:-105px 0 0 -112px;transform-origin:112px 105px;pointer-events:none;animation:g0 1s cubic-bezier(.2,.8,.2,1) both}.bl.k1{animation-name:g1}
+@keyframes g0{from{transform:scale(.2) rotate(-25deg)}to{transform:none}}@keyframes g1{from{transform:scale(.2) rotate(-25deg)}to{transform:none}}
+.bl .pt{stroke-dasharray:160;animation:d0 .85s cubic-bezier(.3,.6,.3,1) both}.bl.k1 .pt{animation-name:d1}
+@keyframes d0{from{stroke-dashoffset:160}to{stroke-dashoffset:0}}@keyframes d1{from{stroke-dashoffset:160}to{stroke-dashoffset:0}}
+.bl.turn svg{animation:t0 1.3s cubic-bezier(.2,.7,.2,1) both}.bl.turn.k1 svg{animation-name:t1}
+@keyframes t0{from{transform:perspective(500px) rotateY(70deg) rotateZ(-12deg)}to{transform:none}}@keyframes t1{from{transform:perspective(500px) rotateY(70deg) rotateZ(-12deg)}to{transform:none}}
+.bl .sm{animation:f0 .4s ease-out .55s both}.bl.k1 .sm{animation-name:f1}
+@keyframes f0{from{opacity:0}to{opacity:1}}@keyframes f1{from{opacity:0}to{opacity:1}}
+.bl .pt{animation-delay:var(--d,0s)}
+.bl.fold,.bl.k1.fold{animation:g2 1s cubic-bezier(.2,.8,.2,1) .6s reverse both}@keyframes g2{from{transform:scale(.2) rotate(-25deg)}to{transform:none}}
+.bl.fold .pt,.bl.k1.fold .pt{animation:d2 .85s cubic-bezier(.3,.6,.3,1) reverse both;animation-delay:calc(.75s - var(--d,0s))}@keyframes d2{from{stroke-dashoffset:160}to{stroke-dashoffset:0}}
+.bl.fold .sm,.bl.k1.fold .sm{animation:f2 .4s ease-out .65s reverse both}@keyframes f2{from{opacity:0}to{opacity:1}}
+.bl.turn.fold svg,.bl.turn.k1.fold svg{animation:t2 1.3s cubic-bezier(.2,.7,.2,1) .3s reverse both}@keyframes t2{from{transform:perspective(500px) rotateY(70deg) rotateZ(-12deg)}to{transform:none}}
+.bl svg { overflow: visible; }
+.bl[hidden] { display: none; }
+
+/* narrow screens: the panel rises from the bottom */
+@container app (max-width: 1000px) {
+  .stage { position: static; }
+  .app.open .top { opacity: 0; transition-delay: .45s; }
+  .app.rev .top { transition-delay: .75s; }
+  .app.open .art { transform: translateY(-60px) scale(.5); transform-origin: 50% 0; }
+  .panel { position: absolute; top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 62%; border-radius: 22px 22px 0 0; z-index: 5; }
+  .app.open .panel { animation-name: q0; }
+  .app.open.k1 .panel { animation-name: q1; }
+  .app.rev .panel { animation-name: q2; }
+  .bud .lbl { font-size: 13px; padding: 3px 8px; }
+}
+@container app (max-width: 500px) {
+  .app.open .art { transform: translateY(-170px) scale(.8); }
+}
+@media (prefers-reduced-motion: reduce) { .art, .app .top { transition: none !important; } }
+.src.google { color: #9ec1ff; } .src.microsoft { color: #7cc4ff; } .src.apple { color: #ffc36b; }
+.panel > .phead h2 { font-size: 30px; line-height: 1.1; font-weight: 400; color: var(--accent); text-transform: none; letter-spacing: 0; }
+.phead > div { display: flex; flex-direction: column-reverse; gap: 2px; }
+.panel .chips.scroll { flex-wrap: wrap; overflow: visible; }
+.app .banner { transition: opacity .4s; }
+@container app (max-width: 1000px) {
+  .app.open .banner { opacity: 0; pointer-events: none; transition-delay: .45s; }
+  .app.rev .banner { transition-delay: .75s; }
+  .panel { position: fixed; max-height: 60%; }
+}

@@ -1,4 +1,4 @@
-import { getState, update, subscribe, uid, WIDGETS, exportData, importData, resetAll } from './store.js';
+import { getState, update, subscribe, uid, exportData, importData, resetAll } from './store.js';
 import { CATEGORIES, classify, priority, guessDue, addDays, isoDate } from './classifier.js';
 import { parseQuickAdd } from './quickadd.js';
 import { buildICS } from './ics.js';
@@ -9,6 +9,7 @@ import { google } from './integrations/google.js';
 import { icsfeed } from './integrations/icsfeed.js';
 import { sampleEmails, sampleEvents } from './samples.js';
 import { startReminderLoop, askPermission } from './reminders.js';
+import { createFlower, BUDS } from './flower.js';
 import { ACCOUNT_TYPES, DEBT, SPEND_CATS, fmtMoney, num, portfolio, netWorth, refreshQuotes, readRobinhoodCSV, applyRobinhood, readExtensionHoldings, applyExtensionHoldings, RH_REPORTS, RH_HELP, nextDue, unpaidBills, markPaid, monthSpend } from './finance.js';
 
 // ---------- helpers ----------
@@ -198,8 +199,8 @@ function focusRow(it) {
 
 W.focus = () => {
   const items = rankToday();
-  const full = S().view === 'today';
-  const shown = full ? items : items.slice(0, 8);
+  const full = false;
+  const shown = items;
   const list = `<ul class="list focus">${shown.map(focusRow).join('') || '<li class="empty">Nothing urgent today. Nice.</li>'}</ul>
     ${!full && items.length > shown.length ? `<button class="link more-link" data-act="view" data-v="today">See all ${items.length} in Today view</button>` : ''}`;
   if (!full) return list;
@@ -506,48 +507,113 @@ function render() {
   raf = requestAnimationFrame(doRender);
 }
 function doRender() {
-  const s = S();
-  document.documentElement.dataset.theme = s.theme;
-  document.documentElement.style.setProperty('--accent', s.accent);
-  $('meta[name="theme-color"]').content = s.accent;
   $('#clock').textContent = fmtTime(new Date());
+  $('#today-date').textContent = fmtDay(new Date(), { weekday: 'long', month: 'long', day: 'numeric' });
+  $('#banner').hidden = !usingSamples();
 
-  const banner = $('#banner');
-  banner.hidden = !usingSamples();
+  const hidden = S().hidden.filter((w) => w !== 'today');
+  flower.paintBuds(budCounts(), hidden);
+  const shown = flower.current;
+  $('#hint').hidden = !!shown;
+  $('#whole').hidden = !shown;
+  $('.awaybtn').hidden = !shown;
 
-  const grid = $('#grid');
-  const todayView = s.view === 'today';
-  document.querySelectorAll('[data-act="view"]').forEach((b) => b.classList.toggle('on', b.dataset.v === s.view));
-  const visible = todayView ? ['focus'] : s.order.filter((w) => !s.hidden.includes(w));
-  // keep the cards in the configured order
-  for (const id of visible) {
-    let card = $(`#w-${id}`);
-    if (!card) {
-      card = document.createElement('section');
-      card.id = `w-${id}`;
-      card.className = 'card';
-      card.innerHTML = `<header><h2>${esc(WIDGETS[id])}</h2><div class="hdr-extra"></div></header><div class="body"></div>`;
-    }
-    grid.appendChild(card);
-    card.classList.toggle('wide', s.wide.includes(id));
-    card.classList.toggle('full', todayView);
-    card.querySelector('header h2').textContent = todayView ? `Today · ${fmtDay(new Date(), { weekday: 'long', month: 'long', day: 'numeric' })}` : WIDGETS[id];
-    const html = W[id]();
-    const body = card.querySelector('.body');
+  const id = flower.shown;
+  if (id) {
+    $('#panel-title').textContent = PARTS[id].title;
+    $('#panel-kick').textContent = PARTS[id].kick();
+    const body = $('#panel-body');
+    const html = panelHTML(id);
     if (body._html !== html) {
       const active = document.activeElement;
       const keep = active && body.contains(active) && active.id ? { id: active.id, value: active.value, start: active.selectionStart } : null;
       const scroll = [...body.querySelectorAll('.list')].map((l) => l.scrollTop);
       body.innerHTML = html;
       body._html = html;
-      body.querySelectorAll('.list').forEach((l, i) => { l.scrollTop = scroll[i] || 0; });
+      body.querySelectorAll('.list').forEach((l, n) => { l.scrollTop = scroll[n] || 0; });
       if (keep) { const el = document.getElementById(keep.id); if (el) { el.value = keep.value; el.focus(); try { el.setSelectionRange(keep.start, keep.start); } catch { /* not a text field */ } } }
     }
   }
-  [...grid.children].forEach((c) => { if (!visible.includes(c.id.slice(2))) c.remove(); });
   const busy = Object.values(syncStatus).some((x) => x.busy) || cloudBusy;
   $('#sync').classList.toggle('spin', busy);
+  $('#sync-chip').textContent = syncChip(busy);
 }
+
+// ---------- the flower's parts ----------
+const PARTS = {
+  today: { title: 'Today', kick: () => fmtDay(new Date(), { weekday: 'long', month: 'long', day: 'numeric' }) },
+  tasks: { title: 'Tasks', kick: () => countText(budCounts().tasks, 'open task', 'open tasks', 'Nothing open') },
+  calendar: { title: 'Calendar', kick: () => countText(budCounts().calendar, 'event today', 'events today', 'No events today') },
+  inbox: { title: 'Email', kick: () => countText(budCounts().inbox, 'email needs action', 'emails need action', 'Nothing needs action') },
+  reminders: { title: 'Reminders', kick: () => countText(budCounts().reminders, 'reminder coming up', 'reminders coming up', 'No reminders set') },
+  finance: { title: 'Finances', kick: () => 'Accounts, investments, bills and spending' },
+  sync: { title: 'Sync and connections', kick: () => countText(budCounts().sync, 'source connected', 'sources connected', 'Nothing connected yet') },
+};
+const countText = (n, one, many, none) => (n ? `${n} ${n === 1 ? one : many}` : none);
+
+function connectedCount() {
+  const s = getState();
+  return Object.values(providers).filter((p) => p.isConnected()).length + icsfeed.feeds().length + (s.apple.items.length ? 1 : 0);
+}
+
+function budCounts() {
+  const today = isoDate(new Date());
+  return {
+    tasks: allTasks().filter((t) => !t.done).length,
+    inbox: emails().filter((e) => e.category === 'action').length,
+    reminders: getState().reminders.filter((r) => !r.done).length,
+    calendar: eventsOn(today).length,
+    finance: unpaidBills().filter((x) => x.days <= 7).length,
+    sync: connectedCount(),
+  };
+}
+
+function syncChip(busy) {
+  if (busy) return 'Syncing…';
+  if (!hasAnyConnection()) return usingSamples() ? 'Showing sample data' : 'Nothing connected';
+  const times = Object.values(getState().cache.synced || {});
+  const last = times.length ? Math.max(...times) : 0;
+  if (!last) return 'Not synced yet';
+  const mins = Math.round((Date.now() - last) / 6e4);
+  return mins < 1 ? 'Synced just now' : mins < 60 ? `Synced ${mins} min ago` : `Synced ${fmtTime(last)}`;
+}
+
+function panelHTML(id) {
+  if (id === 'today') return `${W.today()}<h3 class="sec">Today's priorities</h3>${W.focus()}`;
+  if (id === 'sync') return syncPanel();
+  return W[id]();
+}
+
+// What is connected and how fresh it is. Only real connections appear here.
+function syncPanel() {
+  const s = getState();
+  const rows = [];
+  const line = (source, name, ok) => {
+    const st = syncStatus[source] || {};
+    const when = s.cache.synced[source];
+    const sub = st.busy ? 'Syncing…' : st.error ? st.error : ok && when ? `Synced ${fmtDay(when, { month: 'short', day: 'numeric' })} ${fmtTime(when)}` : ok ? 'Connected' : 'Not connected';
+    rows.push(`<li><div class="grow"><div class="title">${esc(name)}</div><div class="meta"><span class="${st.error ? 'bad' : ok ? 'ok' : 'muted'}">${esc(sub)}</span></div></div></li>`);
+  };
+  line('google', 'Google (Gmail, Calendar, Tasks)', providers.google.isConnected());
+  line('microsoft', 'Microsoft (Outlook, Calendar, To Do)', providers.microsoft.isConnected());
+  for (const f of icsfeed.feeds()) line(`ics:${f.id}`, f.name || 'Calendar link', true);
+  if (s.apple.items.length) rows.push(`<li><div class="grow"><div class="title">Apple Reminders</div><div class="meta"><span class="ok">${s.apple.items.length} imported${s.apple.updated ? ` ${esc(fmtDay(s.apple.updated, { month: 'short', day: 'numeric' }))}` : ''}</span></div></div></li>`);
+  const via = s.settings.syncVia;
+  const store = { google: 'Google Drive', microsoft: 'OneDrive' };
+  const devices = via !== 'off' && s.connections[via]
+    ? `<p class="${s.cloud.error ? 'bad' : 'ok'}">${esc(s.cloud.error || `Your devices stay in sync through your ${store[via]}`)}${!s.cloud.error && s.cloud.lastSync ? ` <span class="muted">· ${esc(fmtTime(s.cloud.lastSync))}</span>` : ''}</p>`
+    : '<p class="muted">Device sync is off. Turn it on in Manage connections to share tasks and settings between your devices.</p>';
+  return `<ul class="list">${rows.join('')}</ul>${devices}
+    <div class="actions left"><button class="btn primary" data-act="sync">Sync now</button><button class="btn" data-act="open-connections">Manage connections</button></div>`;
+}
+
+const flower = createFlower({
+  app: $('#app'), art: $('#art'), buds: $('#buds'), bloom: $('#bloom'),
+  onOpen: () => { $('#panel-body')._html = ''; $('#panel').scrollTop = 0; doRender(); },
+  onClose: () => doRender(),
+});
+// Opens a part of the dashboard, unless it is already open.
+const openPart = (id) => { if (flower.current !== id) flower.open(id); };
 
 // ---------- dialogs ----------
 const dlg = () => $('#dlg');
@@ -785,19 +851,14 @@ function customizeDialog() {
   openDialog('Customize', `
     <div class="stack">
       <div class="row2"><label>Your name<input data-setting="name" value="${esc(s.name)}" placeholder="For the greeting"></label>
-      <label>Theme<select data-setting="theme">${[['auto', 'Match device'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<option value="${v}" ${s.theme === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
-      <div class="row2"><label>Accent color<input type="color" data-setting="accent" value="${esc(s.accent)}"></label>
       <label>Week starts on<select data-setting="weekStart"><option value="0" ${s.weekStart == 0 ? 'selected' : ''}>Sunday</option><option value="1" ${s.weekStart == 1 ? 'selected' : ''}>Monday</option></select></label></div>
       <label class="check"><input type="checkbox" data-setting="clock24" ${s.clock24 ? 'checked' : ''}> 24-hour clock</label>
       <label class="check"><input type="checkbox" data-setting="showSamples" ${s.showSamples ? 'checked' : ''}> Show sample data until an account is connected</label>
     </div>
-    <h3>Widgets</h3>
-    <p class="muted">Show, hide, reorder, and make widgets wide.</p>
-    <ul class="list layout">${s.order.map((w, i) => `<li>
-      <label class="check grow"><input type="checkbox" data-act="toggle-widget" data-v="${w}" ${s.hidden.includes(w) ? '' : 'checked'}> ${esc(WIDGETS[w])}</label>
-      <label class="check"><input type="checkbox" data-act="wide-widget" data-v="${w}" ${s.wide.includes(w) ? 'checked' : ''}> Wide</label>
-      <button class="icon" data-act="move" data-v="${w}" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
-      <button class="icon" data-act="move" data-v="${w}" data-d="1" ${i === s.order.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button></li>`).join('')}</ul>
+    <h3>Blooms</h3>
+    <p class="muted">Choose which parts of the dashboard grow on the flower. Today and Sync are always there.</p>
+    <ul class="list layout">${BUDS.filter((b) => !['today', 'sync'].includes(b.id)).map((b) => `<li>
+      <label class="check grow"><input type="checkbox" data-act="toggle-widget" data-v="${b.id}" ${s.hidden.includes(b.id) ? '' : 'checked'}> ${esc(b.label)}</label></li>`).join('')}</ul>
     <h3>Email rules</h3>
     <p class="muted">Rules are created when you change an email's category. They always win over automatic sorting.</p>
     <ul class="list">${getState().rules.map((r) => `<li><div class="grow">Sender contains <b>${esc(r.contains)}</b> → ${esc(CATEGORIES[r.category]?.label)}</div><button class="icon" data-act="del-rule" data-id="${r.id}" aria-label="Delete rule">✕</button></li>`).join('') || '<li class="empty">No rules yet.</li>'}</ul>
@@ -836,7 +897,9 @@ async function doSync() {
 
 const actions = {
   close: () => dlg().close(),
-  'filter-tasks': (el) => { ui.taskFilter = el.dataset.v; if (S().hidden.includes('tasks')) toast('The Tasks widget is hidden. Turn it on in Customize.'); $('#w-tasks')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+  'filter-tasks': (el) => { ui.taskFilter = el.dataset.v; openPart('tasks'); },
+  bud: (el) => flower.open(el.dataset.v),
+  'bloom-close': () => flower.close(),
   'show-done': (el) => { ui.showDone = el.checked; },
   'toggle-task': (el) => {
     const ext = externalTasks().find((x) => x.id === el.dataset.id);
@@ -877,7 +940,7 @@ const actions = {
     if (dlg().open) dlg().close();
     ui.finTab = 'invest';
     update((s) => { s.settings.rhGuide = { step: 1, updating: !!s.settings.rhImported, requested: 0 }; s.settings.hidden = s.settings.hidden.filter((w) => w !== 'finance'); });
-    requestAnimationFrame(() => $('#w-finance')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    openPart('finance');
   },
   'rh-open': (el) => {
     window.open(RH_REPORTS, '_blank', 'noopener');
@@ -902,6 +965,7 @@ const actions = {
       toast(`Updated ${ui.extPending.holdings.length} Robinhood holdings`);
       ui.extPending = null; ui.finTab = 'invest';
       update((s) => { s.settings.hidden = s.settings.hidden.filter((w) => w !== 'finance'); if (auto) s.settings.extAuto = true; });
+      openPart('finance');
     }
     dlg().close();
   },
@@ -919,7 +983,7 @@ const actions = {
   'cal-day': (el) => { ui.calDay = el.dataset.v; const d = dayOf(el.dataset.v); if (d.getMonth() !== ui.calMonth.getMonth()) ui.calMonth = new Date(d.getFullYear(), d.getMonth(), 1); },
   'new-event': () => eventDialog(),
   'del-event': (el) => update((s) => { s.events = s.events.filter((e) => e.id !== el.dataset.id); }),
-  'inbox-tab': (el) => { ui.inboxTab = el.dataset.v; if (el.closest('#w-today')) $('#w-inbox')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+  'inbox-tab': (el) => { ui.inboxTab = el.dataset.v; if (flower.current === 'today') openPart('inbox'); },
   'mail-task': (el) => {
     const e = emails().find((x) => x.id === el.dataset.id);
     taskDialog({ title: e.subject, due: guessDue(`${e.subject} ${e.snippet}`), category: e.category === 'school' ? 'assignment' : e.category === 'work' ? 'work' : 'personal',
@@ -1125,6 +1189,7 @@ document.addEventListener('click', () => {
 // keyboard: "n" new task, "/" focus quick add
 document.addEventListener('keydown', (ev) => {
   if (ev.target.closest('input, textarea, select') || ev.metaKey || ev.ctrlKey || ev.altKey || dlg().open) return;
+  if (ev.key === 'Escape' && flower.current) { ev.preventDefault(); flower.close(); }
   if (ev.key === 'n') { ev.preventDefault(); taskDialog(); }
   if (ev.key === '/') { ev.preventDefault(); ($('#qa-tasks') || $('#qa-today'))?.focus(); }
 });
