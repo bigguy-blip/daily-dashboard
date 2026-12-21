@@ -15,7 +15,7 @@ export const WIDGETS = {
 // Collections that are synced between devices, merged item by item.
 export const SYNCED = ['tasks', 'reminders', 'events', 'rules', 'ics', 'accounts', 'holdings', 'bills', 'spend'];
 // Settings that stay on this device only.
-const LOCAL_SETTINGS = ['syncVia', 'view', 'hideMoney'];
+const LOCAL_SETTINGS = ['syncVia', 'view', 'hideMoney', 'extAuto'];
 
 const defaults = () => ({
   settings: {
@@ -36,6 +36,7 @@ const defaults = () => ({
     finnhubKey: '',         // free key for live stock prices
     monthlyBudget: 0,
     hideMoney: false,       // blur amounts on this device
+    extAuto: false,         // the browser extension may update holdings without asking
     rhImported: 0,          // last Robinhood report import
     rhGuide: { step: 1, updating: false, requested: 0 }, // where the user is in the Robinhood import guide
   },

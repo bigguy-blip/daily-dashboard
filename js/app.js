@@ -9,7 +9,7 @@ import { google } from './integrations/google.js';
 import { icsfeed } from './integrations/icsfeed.js';
 import { sampleEmails, sampleEvents } from './samples.js';
 import { startReminderLoop, askPermission } from './reminders.js';
-import { ACCOUNT_TYPES, DEBT, SPEND_CATS, fmtMoney, num, portfolio, netWorth, refreshQuotes, readRobinhoodCSV, applyRobinhood, RH_REPORTS, RH_HELP, nextDue, unpaidBills, markPaid, monthSpend } from './finance.js';
+import { ACCOUNT_TYPES, DEBT, SPEND_CATS, fmtMoney, num, portfolio, netWorth, refreshQuotes, readRobinhoodCSV, applyRobinhood, readExtensionHoldings, applyExtensionHoldings, RH_REPORTS, RH_HELP, nextDue, unpaidBills, markPaid, monthSpend } from './finance.js';
 
 // ---------- helpers ----------
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -613,6 +613,38 @@ function rhPreviewDialog(result) {
     <div class="actions"><button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="rh-apply">Replace my Robinhood holdings</button></div>`);
 }
 
+// After the first confirmed automatic update, later ones go straight in. A reading that would
+// drop half the holdings or more still asks, because the page may not have finished loading.
+function receiveExtension(msg) {
+  const result = { ...readExtensionHoldings(msg), auto: msg.auto === true };
+  const kinds = new Set(result.holdings.map((h) => h.kind));
+  const gone = result.missing.filter((h) => kinds.has(h.kind));
+  if (!result.auto || !S().extAuto || gone.length * 2 > result.holdings.length) {
+    if (result.auto && dlg().open) throw new Error('The dashboard is busy.'); // don't replace what the user is typing
+    return extPreviewDialog(result);
+  }
+  const key = (hs) => JSON.stringify(hs.map((h) => [h.symbol, h.shares, h.cost]).sort());
+  const before = getState().holdings.filter((h) => h.id.startsWith('rh-'));
+  applyExtensionHoldings({ ...result, missing: gone }, true);
+  if (key(before) !== key(getState().holdings.filter((h) => h.id.startsWith('rh-')))) toast('Robinhood holdings updated');
+}
+
+function extPreviewDialog(result) {
+  const total = result.holdings.reduce((n, h) => n + h.shares * h.price, 0);
+  const syms = result.missing.map((h) => h.symbol).join(', ');
+  // Only offer to remove by default when that kind of holding was on the page at all.
+  const kinds = new Set(result.holdings.map((h) => h.kind));
+  const sold = result.missing.every((h) => kinds.has(h.kind));
+  ui.extPending = result;
+  openDialog('Bring in from Robinhood', `
+    <p>The extension read <b>${result.holdings.length}</b> holding${result.holdings.length === 1 ? '' : 's'} worth <b>${esc(fmtMoney(total))}</b> from your Robinhood page.</p>
+    <ul class="list fin">${result.holdings.map((h) => `<li><div class="sym">${esc(h.symbol)}</div><div class="grow"><div class="meta"><span>${esc(+h.shares.toFixed(8))} ${h.kind === 'crypto' ? 'coins' : 'sh'}</span><span>avg cost ${esc(fmtMoney(h.cost))}</span></div></div><b class="amt">${esc(fmtMoney(h.shares * h.price))}</b></li>`).join('')}</ul>
+    ${result.skipped.length ? `<p class="note bad">Couldn't read ${esc(result.skipped.join(', '))}. Anything you already have for ${result.skipped.length === 1 ? 'it' : 'them'} stays as it is.</p>` : ''}
+    ${syms ? `<label class="check"><input type="checkbox" id="ext-gone" ${sold ? 'checked' : ''}> Remove ${esc(syms)}, which ${result.missing.length === 1 ? "wasn't" : "weren't"} on the page</label>` : ''}
+    ${result.auto && !S().extAuto ? '<p class="muted small">After you confirm this once, new updates from Robinhood come in on their own.</p>' : ''}
+    <div class="actions"><button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="ext-apply">Update my holdings</button></div>`);
+}
+
 function accountDialog(a = {}) {
   openDialog(a.id ? 'Edit account' : 'New account', `
     <form data-form="account" data-id="${esc(a.id || '')}" class="stack">
@@ -863,6 +895,16 @@ const actions = {
     if ('Notification' in window && Notification.permission === 'default') askPermission();
   },
   'rh-apply': () => { if (ui.rhPending) { applyRobinhood(ui.rhPending); toast(`Imported ${ui.rhPending.holdings.length} Robinhood holdings`); ui.rhPending = null; ui.finTab = 'invest'; } dlg().close(); },
+  'ext-apply': () => {
+    if (ui.extPending) {
+      const { auto } = ui.extPending;
+      applyExtensionHoldings(ui.extPending, !!$('#ext-gone')?.checked);
+      toast(`Updated ${ui.extPending.holdings.length} Robinhood holdings`);
+      ui.extPending = null; ui.finTab = 'invest';
+      update((s) => { s.settings.hidden = s.settings.hidden.filter((w) => w !== 'finance'); if (auto) s.settings.extAuto = true; });
+    }
+    dlg().close();
+  },
   'edit-account': (el) => accountDialog(getState().accounts.find((x) => x.id === el.dataset.id)),
   'del-account': (el) => { update((s) => { s.accounts = s.accounts.filter((x) => x.id !== el.dataset.id); }); dlg().close(); },
   'edit-holding': (el) => holdingDialog(getState().holdings.find((x) => x.id === el.dataset.id)),
@@ -1060,6 +1102,18 @@ document.addEventListener('drop', async (ev) => {
   const f = ev.dataTransfer.files[0];
   if (!f) return;
   try { rhPreviewDialog(readRobinhoodCSV(await f.text())); } catch (err) { toast(err.message, 'bad'); }
+});
+
+// Holdings handed over by the browser extension. It repeats the message until it gets an answer.
+let extSeen = '';
+window.addEventListener('message', (ev) => {
+  const m = ev.data;
+  if (ev.source !== window || ev.origin !== location.origin || m?.source !== 'daily-dashboard-extension' || m.type !== 'holdings') return;
+  let error = '';
+  if (m.id !== extSeen) {
+    try { receiveExtension(m); extSeen = m.id; } catch (err) { error = err.message; }
+  }
+  window.postMessage({ source: 'daily-dashboard', type: 'holdings-received', error }, location.origin);
 });
 
 // Google sign-ins expire hourly; the browser only allows a silent renewal during a tap, so use the next one.

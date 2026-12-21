@@ -185,6 +185,44 @@ export function applyRobinhood(result, mode = 'replace') {
   refreshQuotes(true);
 }
 
+// ---------- holdings from the browser extension (see extension/) ----------
+// Any script on the page could post such a message, so everything is checked here and nothing is
+// saved until the user confirms the preview.
+export function readExtensionHoldings(msg) {
+  if (msg?.v !== 1 || msg.broker !== 'robinhood' || !Array.isArray(msg.holdings) || msg.holdings.length > 500) throw new Error('The extension sent something this dashboard can’t read. Update both and try again.');
+  const SYM = /^[A-Z0-9.\-]{1,12}$/;
+  const amount = (n) => typeof n === 'number' && Number.isFinite(n) && n >= 0;
+  const bySym = new Map();
+  for (const h of msg.holdings) {
+    if (!SYM.test(h?.symbol) || !amount(h.shares) || !h.shares || !amount(h.price) || !amount(h.cost)) throw new Error('The extension sent a holding with a missing number, so nothing was imported.');
+    const kind = ['stock', 'crypto'].includes(h.kind) ? h.kind : isKnownCoin(h.symbol) ? 'crypto' : 'stock';
+    bySym.set(h.symbol, { symbol: h.symbol, shares: h.shares, cost: h.cost, price: h.price, kind });
+  }
+  if (!bySym.size) throw new Error('The extension found no holdings.');
+  const holdings = [...bySym.values()];
+  const skipped = (Array.isArray(msg.skipped) ? msg.skipped : []).filter((s) => SYM.test(s));
+  // Robinhood holdings saved here that weren't on the page: sold, or shown somewhere else.
+  const missing = getState().holdings.filter((h) => fromRobinhood(h) && !bySym.has(h.symbol) && !skipped.includes(h.symbol));
+  return { holdings, skipped, missing };
+}
+// Imported ones, plus coins the user added by hand because the CSV report has no crypto.
+const fromRobinhood = (h) => h.id.startsWith('rh-') || /^robinhood$/i.test((h.account || '').trim());
+
+export function applyExtensionHoldings({ holdings, missing }, removeMissing) {
+  update((s) => {
+    const got = new Set(holdings.map((h) => h.symbol));
+    const gone = new Set(removeMissing ? missing.map((h) => h.id) : []);
+    const old = new Map(s.holdings.map((h) => [h.id, h]));
+    s.holdings = [
+      ...s.holdings.filter((h) => !gone.has(h.id) && !(fromRobinhood(h) && got.has(h.symbol))),
+      ...holdings.map((h) => ({ ...(old.get(`rh-${h.symbol}`) || {}), id: `rh-${h.symbol}`, ...h, account: 'Robinhood' })),
+    ];
+    s.settings.rhImported = Date.now();
+    s.settings.rhGuide = { step: 1, updating: false, requested: 0 };
+  });
+  refreshQuotes(true);
+}
+
 // ---------- bills ----------
 const ym = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 // Next date a bill is due, skipping the current month once it is marked paid.

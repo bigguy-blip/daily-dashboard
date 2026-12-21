@@ -27,6 +27,7 @@ Open **Connections** in the dashboard. Each card has step-by-step setup.
 | Apple Reminders | A free Apple Shortcut hands them over (Apple offers no web access) | A 3-minute Shortcut, steps in the app |
 | Canvas, school, team or any other calendar | .ics link or file | None |
 | Robinhood | A 3-step guide in Finances opens Robinhood's report page, tells you what to pick, reminds you when the report should be ready, and imports the CSV (Robinhood offers no read API to outside apps) | None |
+| Robinhood, without a file | The [Chrome extension](extension/README.md) reads the holdings on your Robinhood page and hands them to the dashboard. Computer only | Load the extension once |
 | Live stock prices | Free Finnhub API key (crypto prices need nothing) | A 1-minute sign-up |
 
 All data stays on the device in the browser's storage. The dashboard only talks to Google and Microsoft directly, plus the price services (Finnhub for stocks, CoinGecko for crypto), which receive only ticker symbols.
@@ -51,6 +52,6 @@ Each connection is a small module in `js/integrations/` with `connect()`, `disco
 - Google sign-ins in web apps last one hour; the dashboard renews it on your next tap. Microsoft sign-ins renew on their own for about a day, then need a Reconnect.
 - Apple reminders ticked off in the dashboard are hidden everywhere but must also be ticked off in Reminders.
 - Notifications while the app is fully closed need a push server, so use 📲 (device calendar) for must-not-miss alerts.
-- Robinhood holdings update when you import a new report; the report must start from your first buy to get share counts right. Crypto and options aren't in that report, so add coins by hand.
+- Robinhood holdings update when you import a new report or use the Chrome extension; the report must start from your first buy to get share counts right. Crypto and options aren't in that report, so add coins by hand or use the extension, which reads coins too.
 - iCloud blocks websites from reading calendar links directly. Import the .ics file, or set a CORS proxy in Connections.
 - Repeating events from .ics files support the common patterns (daily, weekly with days, monthly, yearly); time zones in .ics files are read as your local time.
