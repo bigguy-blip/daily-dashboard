@@ -1,8 +1,8 @@
 // Offline support: caches the app itself (never your email or calendar data).
-const VERSION = 'dash-v11';
-const SHELL = ['./', 'index.html', 'css/styles.css', 'css/styles.css?v=10', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
-  'js/app.js', 'js/app.js?v=10', 'js/store.js', 'js/classifier.js', 'js/quickadd.js', 'js/ics.js', 'js/sync.js', 'js/samples.js', 'js/reminders.js',
-  'js/integrations/google.js', 'js/integrations/microsoft.js', 'js/integrations/icsfeed.js', 'js/integrations/apple.js', 'js/integrations/browser.js', 'js/cloudsync.js', 'js/finance.js', 'js/flower.js'];
+const VERSION = 'dash-v12';
+const SHELL = ['./', 'index.html', 'css/styles.css', 'css/styles.css?v=11', 'css/voice.css', 'css/voice.css?v=11', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
+  'js/app.js', 'js/app.js?v=11', 'js/store.js', 'js/classifier.js', 'js/quickadd.js', 'js/ics.js', 'js/sync.js', 'js/samples.js', 'js/reminders.js',
+  'js/integrations/google.js', 'js/integrations/microsoft.js', 'js/integrations/icsfeed.js', 'js/integrations/apple.js', 'js/integrations/browser.js', 'js/cloudsync.js', 'js/finance.js', 'js/flower.js', 'js/voice.js', 'js/assistant.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

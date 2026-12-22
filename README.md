@@ -43,12 +43,14 @@ Turn it on in Connections after connecting Google or Microsoft. Tasks, reminders
 - **Calendar**: month view with every connected calendar plus task due dates, a day agenda, and events you add yourself (optionally saved to your device calendar too).
 - **Finances**: net worth across checking, savings, credit cards and loans; an investments list with live prices, today's change and total gain; Robinhood import that works out your holdings and average cost from your buys, sells and splits; monthly bills with due dates, autopay and "Paid" (bills due within 2 days show in Today's priorities); spending log with a monthly budget, daily allowance and category totals. 👁️ hides all amounts on that device.
 - **Customize**: show, hide, reorder and widen widgets; five color palettes (Golden, Moody purple, Vibrant pink, Red and orange, Calm blue) in the Colors menu at the top; week start; 24-hour clock; backup and restore to move data between devices.
+- **Voice assistant**: tap the small flower at the bottom left and talk, or type. It adds tasks, reminders, events and spending, checks tasks off, opens blooms, and answers questions such as "what's due today?" out loud. Turn on hands-free to say "Hey Dashboard" (or any name you give it) instead of tapping, and pick which of your device's voices it uses. It follows set phrases with rules in `js/assistant.js`, so it costs nothing and is not an AI chat.
 - Works offline once loaded. Keyboard: `N` new task, `/` jump to quick add.
 
 ## Adding another app later
 Each connection is a small module in `js/integrations/` with `connect()`, `disconnect()` and `parts` (`emails`, `events`, `tasks`) that return data in a shared format, registered in `js/sync.js`. Adding Yahoo, Todoist, Notion and so on means writing one more module.
 
 ## Known limits
+- Hands-free listening works on a computer in Chrome, only while the dashboard is on screen. In Chrome 139 or later the speech can be recognized on the computer itself; otherwise the browser sends what the microphone hears to its maker's speech service, and the dashboard asks before turning that on. On phones, tap the flower to talk. Voice isn't available in iPhone apps added to the Home Screen; use Safari or type.
 - Google sign-ins in web apps last one hour; the dashboard renews it on your next tap. Microsoft sign-ins renew on their own for about a day, then need a Reconnect.
 - Apple reminders ticked off in the dashboard are hidden everywhere but must also be ticked off in Reminders.
 - Notifications while the app is fully closed need a push server, so use 📲 (device calendar) for must-not-miss alerts.
