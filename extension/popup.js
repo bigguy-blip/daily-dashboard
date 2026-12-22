@@ -113,7 +113,7 @@ async function onDashboard(tab, url) {
     status.replaceChildren(...report.map((r) => p(r.ok ? `${r.name}: updated` : `${r.name}: ${WHY[r.reason] || WHY['not-found']}`, r.ok ? 'soft' : 'bad')), ...(sent.error && !sent.nothing ? [p(sent.error, 'bad')] : []));
   });
   const steady = el('input', { type: 'checkbox', checked: background, onchange: async () => { await chrome.storage.local.set({ background: steady.checked }); chrome.runtime.sendMessage({ type: 'refresh' }); } });
-  const refresh = el('ul', { className: 'sites' }, el('li', {}, el('label', {}, steady, el('span', { textContent: 'Refresh in the background' }), el('small', { textContent: 'Every 15 minutes while your dashboard is open, in one tab behind a small dot' }))));
+  const refresh = el('ul', { className: 'sites' }, el('li', {}, el('label', {}, steady, el('span', { textContent: 'Refresh in the background' }), el('small', { textContent: 'Every 15 minutes' }))));
   show('Your dashboard',
     waiting.length && el('ul', {}, ...waiting), waiting.length && button('Bring them in', (ev) => send({ tabId: tab.id }, ev.target)),
     p(anyOn ? 'Apps that are on stay up to date while your dashboard is open.' : 'Turn on the apps you use. You only need to be signed in to them in this browser. No keys or passwords.'),
