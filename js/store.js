@@ -51,6 +51,7 @@ const defaults = () => ({
   bills: [],                // {id, name, amount, day, autopay, paid: 'YYYY-MM'}
   spend: [],                // {id, date, amount, category, note}
   apple: { items: [], updated: 0 },  // Apple Reminders imported through Shortcuts
+  ext: {},                  // read by the browser extension: key -> {site, tasks|events, updated}
   done: {},                 // id -> time, for imported tasks completed here (Apple)
   tombstones: {},           // id -> time deleted
   connections: { google: null, microsoft: null },
@@ -88,7 +89,7 @@ const strip = ({ updated, ...rest }) => JSON.stringify(rest);
 export const syncedSettings = (s) => Object.fromEntries(Object.entries(s).filter(([k]) => !LOCAL_SETTINGS.includes(k)));
 let snap;
 function takeSnapshot() {
-  snap = { settings: JSON.stringify(syncedSettings(state.settings)), apple: JSON.stringify(state.apple.items), done: JSON.stringify(state.done) };
+  snap = { settings: JSON.stringify(syncedSettings(state.settings)), apple: JSON.stringify(state.apple.items), done: JSON.stringify(state.done), ext: JSON.stringify(state.ext) };
   for (const c of SYNCED) snap[c] = new Map(state[c].map((x) => [x.id, strip(x)]));
 }
 function stamp() {
@@ -105,7 +106,7 @@ function stamp() {
   }
   if (JSON.stringify(syncedSettings(state.settings)) !== snap.settings) { state.settingsUpdated = now; changed = true; }
   if (JSON.stringify(state.apple.items) !== snap.apple) { state.apple.updated = now; changed = true; }
-  if (JSON.stringify(state.done) !== snap.done) changed = true;
+  if (JSON.stringify(state.done) !== snap.done || JSON.stringify(state.ext) !== snap.ext) changed = true;
   return changed;
 }
 takeSnapshot();

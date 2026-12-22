@@ -27,10 +27,10 @@ Open **Connections** in the dashboard. Each card has step-by-step setup.
 | Apple Reminders | A free Apple Shortcut hands them over (Apple offers no web access) | A 3-minute Shortcut, steps in the app |
 | Canvas, school, team or any other calendar | .ics link or file | None |
 | Robinhood | A 3-step guide in Finances opens Robinhood's report page, tells you what to pick, reminds you when the report should be ready, and imports the CSV (Robinhood offers no read API to outside apps) | None |
-| Robinhood, without a file | The [Chrome extension](extension/README.md) reads the holdings on your Robinhood page and hands them to the dashboard. Computer only | Load the extension once |
+| Gmail, Google Calendar, Google Tasks, Google Classroom, Outlook mail and calendar, Microsoft To Do, Canvas and Robinhood, without any keys | The [browser extension](extension/README.md) reads them from pages you are signed in to and hands them to the dashboard. Computer only | Load the extension once |
 | Live stock prices | Free Finnhub API key (crypto prices need nothing) | A 1-minute sign-up |
 
-All data stays on the device in the browser's storage. The dashboard only talks to Google and Microsoft directly, plus the price services (Finnhub for stocks, CoinGecko for crypto), which receive only ticker symbols.
+All data stays on the device in the browser's storage. Mail read by the extension stays on the computer that read it; calendars and tasks from it join device sync if you use it. The dashboard only talks to Google and Microsoft directly, plus the price services (Finnhub for stocks, CoinGecko for crypto), which receive only ticker symbols.
 
 ## Sync across devices
 Turn it on in Connections after connecting Google or Microsoft. Tasks, reminders, events, email rules, calendar links, Apple Reminders and settings are saved as one small file in a private app folder in your own Google Drive or OneDrive, and merged change by change, so edits on two devices never overwrite each other. It's free and no other server is involved.

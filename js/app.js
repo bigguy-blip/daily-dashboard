@@ -6,6 +6,7 @@ import { syncAll, syncStatus, providers, allEmails, allRemoteEvents, hasAnyConne
 import { cloudSync, startCloudSync, syncTargets } from './cloudsync.js';
 import { apple } from './integrations/apple.js';
 import { google } from './integrations/google.js';
+import { APPS, readItems, applyItems, addSaved, browser } from './integrations/browser.js';
 import { icsfeed } from './integrations/icsfeed.js';
 import { sampleEmails, sampleEvents } from './samples.js';
 import { startReminderLoop, askPermission } from './reminders.js';
@@ -82,7 +83,7 @@ function eventsOn(day) {
     || (!e.allDay && sameDay(e.start, start)));
 }
 
-const SOURCE_LABEL = { google: 'Google Tasks', microsoft: 'Microsoft To Do', apple: 'Apple Reminders' };
+const SOURCE_LABEL = { ...APPS, google: 'Google Tasks', microsoft: 'Microsoft To Do', apple: 'Apple Reminders' };
 // Dashboard tasks plus tasks from connected task apps.
 function allTasks() {
   return [...getState().tasks, ...externalTasks()];
@@ -553,7 +554,7 @@ const countText = (n, one, many, none) => (n ? `${n} ${n === 1 ? one : many}` : 
 
 function connectedCount() {
   const s = getState();
-  return Object.values(providers).filter((p) => p.isConnected()).length + icsfeed.feeds().length + (s.apple.items.length ? 1 : 0);
+  return Object.values(providers).filter((p) => p.isConnected()).length + icsfeed.feeds().length + (s.apple.items.length ? 1 : 0) + browser.sources().filter((x) => !x.covered).length;
 }
 
 function budCounts() {
@@ -594,9 +595,12 @@ function syncPanel() {
     const sub = st.busy ? 'Syncing…' : st.error ? st.error : ok && when ? `Synced ${fmtDay(when, { month: 'short', day: 'numeric' })} ${fmtTime(when)}` : ok ? 'Connected' : 'Not connected';
     rows.push(`<li><div class="grow"><div class="title">${esc(name)}</div><div class="meta"><span class="${st.error ? 'bad' : ok ? 'ok' : 'muted'}">${esc(sub)}</span></div></div></li>`);
   };
-  line('google', 'Google (Gmail, Calendar, Tasks)', providers.google.isConnected());
-  line('microsoft', 'Microsoft (Outlook, Calendar, To Do)', providers.microsoft.isConnected());
+  // With the extension doing the work, the sign-ins are optional, so they only show when used.
+  const viaBrowser = browser.sources().length > 0;
+  if (!viaBrowser || providers.google.isConnected()) line('google', 'Google (Gmail, Calendar, Tasks)', providers.google.isConnected());
+  if (!viaBrowser || providers.microsoft.isConnected()) line('microsoft', 'Microsoft (Outlook, Calendar, To Do)', providers.microsoft.isConnected());
   for (const f of icsfeed.feeds()) line(`ics:${f.id}`, f.name || 'Calendar link', true);
+  for (const x of browser.sources()) rows.push(`<li><div class="grow"><div class="title">${esc(x.name)}</div><div class="meta"><span class="${x.covered ? 'muted' : 'ok'}">${x.covered ? 'Not used, your sign-in covers it' : `From your browser, ${esc(fmtDay(x.updated, { month: 'short', day: 'numeric' }))} ${esc(fmtTime(x.updated))}`}</span></div></div></li>`);
   if (s.apple.items.length) rows.push(`<li><div class="grow"><div class="title">Apple Reminders</div><div class="meta"><span class="ok">${s.apple.items.length} imported${s.apple.updated ? ` ${esc(fmtDay(s.apple.updated, { month: 'short', day: 'numeric' }))}` : ''}</span></div></div></li>`);
   const via = s.settings.syncVia;
   const store = { google: 'Google Drive', microsoft: 'OneDrive' };
@@ -695,6 +699,20 @@ function receiveExtension(msg) {
   if (key(before) !== key(getState().holdings.filter((h) => h.id.startsWith('rh-')))) toast('Robinhood holdings updated');
 }
 
+// Mail, events and tasks from the extension. Turning an app on or pressing the button there was the yes,
+// so nothing here asks again. A second question could be closed or replaced, and the reading was lost.
+function receiveItems(msg) {
+  const items = readItems(msg);
+  const fresh = items.sources.filter((x) => !getState().ext[x.key]);
+  applyItems(items);
+  const saved = addSaved(items);
+  const told = msg.auto === true ? fresh : items.sources;
+  const count = (part, word) => { const n = told.reduce((sum, x) => sum + (x[part]?.length || 0), 0); return n ? `${n} ${word}${n === 1 ? '' : 's'}` : ''; };
+  const parts = [count('emails', 'email'), count('events', 'event'), count('tasks', 'task'), saved ? `${saved} saved page${saved === 1 ? '' : 's'}` : ''].filter(Boolean);
+  if (parts.length) toast(`Brought in ${parts.join(', ')}`);
+  else if (told.length) toast('Your apps are up to date. There was nothing in them to bring in.');
+}
+
 function extPreviewDialog(result) {
   const total = result.holdings.reduce((n, h) => n + h.shares * h.price, 0);
   const syms = result.missing.map((h) => h.symbol).join(', ');
@@ -775,12 +793,24 @@ function connectionsDialog() {
     <p class="muted">Connect the apps you use. Your data only travels between this device and the services you connect. There is no other server.</p>
 
     <section class="conn">
+      <header><span class="logo x">✿</span><div><h3>Browser extension</h3><p class="muted">The easy way. No keys: it reads the apps you are already signed in to in Chrome</p></div></header>
+      ${browser.sources().length ? `<ul class="list">${browser.sources().map((x) => `<li><div class="grow"><div class="title">${esc(x.name)}</div><div class="meta"><span class="${x.covered ? 'muted' : 'ok'}">${x.covered ? 'Not used, because your sign-in below brings the same data' : `Updated ${esc(fmtDay(x.updated, { month: 'short', day: 'numeric' }))} ${esc(fmtTime(x.updated))}`}</span></div></div><button class="btn small" data-act="ext-remove" data-v="${esc(x.key)}">Remove</button></li>`).join('')}</ul>` : '<p class="muted">Gmail, Google Calendar, Google Tasks, Google Classroom, Outlook mail and calendar, Microsoft To Do, Canvas and Robinhood.</p>'}
+      <div class="actions left"><a class="btn ${browser.sources().length ? '' : 'primary'}" href="extension.zip" download="Daily-Dashboard-Importer.zip">Download the extension</a></div>
+      <details><summary>Set it up (2 minutes, Chrome or Edge on a computer)</summary><ol>
+        <li>Download it and unzip the file.</li>
+        <li>Open <code>chrome://extensions</code>, turn on <b>Developer mode</b>, click <b>Load unpacked</b> and choose the unzipped <b>extension</b> folder.</li>
+        <li>Come back to this page, click the extension's icon and turn on your apps.</li>
+        <li>Click <b>Update everything now</b>. Your apps show up here.</li></ol>
+        <p class="muted">Extensions don't run on phones. Your calendar and tasks reach your phone through device sync, which still needs the Google or Microsoft sign-in below. Mail read by the extension stays on this computer. If a school or work account doesn't allow tools like this, leave that app off.</p></details>
+    </section>
+
+    <section class="conn">
       <header><span class="logo s">⇅</span><div><h3>Sync across devices</h3><p class="muted">Phone, tablet and computers stay identical</p></div></header>
       ${syncCard}
     </section>
 
     <section class="conn">
-      <header><span class="logo g">G</span><div><h3>Google</h3><p class="muted">Gmail, Google Calendar and Google Tasks</p></div></header>
+      <header><span class="logo g">G</span><div><h3>Google sign-in</h3><p class="muted">Optional. Works on phones too and turns on device sync, but needs a free key</p></div></header>
       <p>${statusLine('google')}</p>
       ${oldGoogle ? '<p class="note">Reconnect once to add Google Tasks and device sync.</p>' : ''}
       ${c.google ? `<div class="actions left"><button class="btn" data-act="reconnect" data-v="google">Reconnect</button><button class="btn danger" data-act="disconnect" data-v="google">Disconnect</button></div>` : `
@@ -796,7 +826,7 @@ function connectionsDialog() {
     </section>
 
     <section class="conn">
-      <header><span class="logo m">O</span><div><h3>Microsoft</h3><p class="muted">Outlook / Hotmail / Microsoft 365 mail and calendar, and Microsoft To Do</p></div></header>
+      <header><span class="logo m">O</span><div><h3>Microsoft sign-in</h3><p class="muted">Optional. Works on phones too and turns on device sync, but needs a free key</p></div></header>
       <p>${statusLine('microsoft')}</p>
       ${c.microsoft ? `<div class="actions left"><button class="btn" data-act="reconnect-ms">Reconnect</button><button class="btn danger" data-act="disconnect" data-v="microsoft">Disconnect</button></div>` : `
         <label>Application (client) ID<input data-setting="msClientId" value="${esc(s.settings.msClientId)}" placeholder="00000000-0000-0000-0000-000000000000"></label>
@@ -904,7 +934,7 @@ const actions = {
   'toggle-task': (el) => {
     const ext = externalTasks().find((x) => x.id === el.dataset.id);
     if (ext) {
-      completeExternal(ext).then(() => toast(ext.source === 'apple' ? `Done. Also tick it off in Reminders, since Apple doesn't let websites change reminders.` : `Marked done in ${SOURCE_LABEL[ext.source]}`))
+      completeExternal(ext).then(() => toast(ext.source === 'apple' ? `Done. Also tick it off in Reminders, since Apple doesn't let websites change reminders.` : APPS[ext.source] ? `Hidden here. Also finish it in ${APPS[ext.source]}.` : `Marked done in ${SOURCE_LABEL[ext.source]}`))
         .catch((err) => { toast(err.message, 'bad'); render(); });
       return;
     }
@@ -920,6 +950,7 @@ const actions = {
   },
   'view': (el) => update((s) => { s.settings.view = el.dataset.v; }),
   'cloud-sync': () => { cloudSync().then(() => toast(getState().cloud.error ? getState().cloud.error : 'Devices in sync', getState().cloud.error ? 'bad' : '')); },
+  'ext-remove': (el) => { browser.remove(el.dataset.v); connectionsDialog(); },
   'apple-clear': () => { apple.clear(); connectionsDialog(); },
   'apple-paste': async () => {
     try {
@@ -1172,12 +1203,12 @@ document.addEventListener('drop', async (ev) => {
 let extSeen = '';
 window.addEventListener('message', (ev) => {
   const m = ev.data;
-  if (ev.source !== window || ev.origin !== location.origin || m?.source !== 'daily-dashboard-extension' || m.type !== 'holdings') return;
+  if (ev.source !== window || ev.origin !== location.origin || m?.source !== 'daily-dashboard-extension' || !['holdings', 'items'].includes(m.type)) return;
   let error = '';
   if (m.id !== extSeen) {
-    try { receiveExtension(m); extSeen = m.id; } catch (err) { error = err.message; }
+    try { (m.type === 'items' ? receiveItems : receiveExtension)(m); extSeen = m.id; } catch (err) { error = err.message; }
   }
-  window.postMessage({ source: 'daily-dashboard', type: 'holdings-received', error }, location.origin);
+  window.postMessage({ source: 'daily-dashboard', type: `${m.type}-received`, error }, location.origin);
 });
 
 // Google sign-ins expire hourly; the browser only allows a silent renewal during a tap, so use the next one.

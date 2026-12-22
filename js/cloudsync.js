@@ -14,7 +14,7 @@ let onStatus = () => {};
 export const syncTargets = () => Object.keys(backends).filter((k) => getState().connections[k]);
 
 function snapshot(s) {
-  const doc = { v: 1, settings: syncedSettings(s.settings), settingsUpdated: s.settingsUpdated, apple: s.apple, done: s.done, tombstones: s.tombstones };
+  const doc = { v: 1, settings: syncedSettings(s.settings), settingsUpdated: s.settingsUpdated, apple: s.apple, ext: s.ext, done: s.done, tombstones: s.tombstones };
   for (const c of SYNCED) doc[c] = s[c];
   return doc;
 }
@@ -37,6 +37,10 @@ export function mergeDocs(a, b) {
   const newer = (b.settingsUpdated || 0) > (a.settingsUpdated || 0) ? b : a;
   out.settings = newer.settings; out.settingsUpdated = newer.settingsUpdated || 0;
   out.apple = (b.apple?.updated || 0) > (a.apple?.updated || 0) ? b.apple : (a.apple || { items: [], updated: 0 });
+  out.ext = {};
+  for (const e of [a.ext || {}, b.ext || {}]) {
+    for (const [key, v] of Object.entries(e)) if (v.updated > (out.ext[key]?.updated || 0) && !(out.tombstones[`ext:${key}`] >= v.updated)) out.ext[key] = v;
+  }
   out.done = { ...(a.done || {}), ...(b.done || {}) };
   for (const [id, ts] of Object.entries(out.done)) if (ts < cutoff) delete out.done[id];
   return out;
@@ -62,7 +66,7 @@ export async function cloudSync() {
         for (const c of SYNCED) s[c] = merged[c];
         s.settings = { ...s.settings, ...merged.settings };
         s.settingsUpdated = merged.settingsUpdated;
-        s.apple = merged.apple; s.done = merged.done; s.tombstones = merged.tombstones;
+        s.apple = merged.apple; s.ext = merged.ext; s.done = merged.done; s.tombstones = merged.tombstones;
         s.cloud = { lastSync: Date.now(), error: '' };
       }, { fromSync: true });
       if (!remote || canon(merged) !== canon(mergeDocs(remote, {}))) await backend.write(merged);
