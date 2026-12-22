@@ -1,7 +1,7 @@
 // Offline support: caches the app itself (never your email or calendar data).
-const VERSION = 'dash-v10';
-const SHELL = ['./', 'index.html', 'css/styles.css', 'css/styles.css?v=9', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
-  'js/app.js', 'js/app.js?v=9', 'js/store.js', 'js/classifier.js', 'js/quickadd.js', 'js/ics.js', 'js/sync.js', 'js/samples.js', 'js/reminders.js',
+const VERSION = 'dash-v11';
+const SHELL = ['./', 'index.html', 'css/styles.css', 'css/styles.css?v=10', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
+  'js/app.js', 'js/app.js?v=10', 'js/store.js', 'js/classifier.js', 'js/quickadd.js', 'js/ics.js', 'js/sync.js', 'js/samples.js', 'js/reminders.js',
   'js/integrations/google.js', 'js/integrations/microsoft.js', 'js/integrations/icsfeed.js', 'js/integrations/apple.js', 'js/integrations/browser.js', 'js/cloudsync.js', 'js/finance.js', 'js/flower.js'];
 
 self.addEventListener('install', (e) => {

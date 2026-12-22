@@ -42,7 +42,7 @@ Turn it on in Connections after connecting Google or Microsoft. Tasks, reminders
 - **Reminders**: one-time or repeating (daily, weekdays, weekly, monthly), with notifications. 📲 saves any reminder to the phone or computer's own calendar with an alert, so it fires even when the dashboard is closed.
 - **Calendar**: month view with every connected calendar plus task due dates, a day agenda, and events you add yourself (optionally saved to your device calendar too).
 - **Finances**: net worth across checking, savings, credit cards and loans; an investments list with live prices, today's change and total gain; Robinhood import that works out your holdings and average cost from your buys, sells and splits; monthly bills with due dates, autopay and "Paid" (bills due within 2 days show in Today's priorities); spending log with a monthly budget, daily allowance and category totals. 👁️ hides all amounts on that device.
-- **Customize**: show, hide, reorder and widen widgets; light/dark/auto theme; accent color; week start; 24-hour clock; backup and restore to move data between devices.
+- **Customize**: show, hide, reorder and widen widgets; five color palettes (Golden, Moody purple, Vibrant pink, Red and orange, Calm blue) in the Colors menu at the top; week start; 24-hour clock; backup and restore to move data between devices.
 - Works offline once loaded. Keyboard: `N` new task, `/` jump to quick add.
 
 ## Adding another app later
