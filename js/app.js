@@ -72,7 +72,7 @@ function emails() {
 }
 
 function events() {
-  const local = getState().events.map((e) => ({ ...e, source: 'local', calendar: 'Dashboard', color: S().accent }));
+  const local = getState().events.map((e) => ({ ...e, source: 'local', calendar: 'Dashboard', color: 'var(--event)' }));
   return [...local, ...(usingSamples() ? sampleEvents() : allRemoteEvents())]
     .sort((a, b) => new Date(a.start) - new Date(b.start));
 }
@@ -500,6 +500,39 @@ FIN.spend = () => {
       <button class="icon" data-act="del-spend" data-id="${esc(x.id)}" aria-label="Delete">✕</button></li>`).join('') || '<li class="empty">Nothing logged this month.</li>'}</ul>`;
 };
 
+// ---------- color palettes ----------
+// The colors themselves are in css/styles.css.
+const PALETTES = { golden: 'Golden', purple: 'Moody purple', pink: 'Vibrant pink', ember: 'Red and orange', blue: 'Calm blue' };
+
+function applyPalette() {
+  const id = PALETTES[S().palette] ? S().palette : 'golden';
+  const root = document.documentElement;
+  if (root.dataset.palette !== id || !applyPalette.done) {
+    root.dataset.palette = id;
+    // colors the browser's or phone's own bar around the page
+    $('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue('--bg').trim();
+    applyPalette.done = true;
+  }
+  $(`#palette-menu [value="${id}"]`).checked = true;
+}
+
+function togglePalettes(open) {
+  $('#palette-menu').hidden = !open;
+  $('.top').classList.toggle('menu-open', open);
+  $('#palette-btn').setAttribute('aria-expanded', open);
+  if (open) $('#palette-menu :checked')?.focus();
+}
+
+$('#palette-menu').insertAdjacentHTML('beforeend', Object.entries(PALETTES).map(([id, name]) => `<label>
+  <input type="radio" name="palette" value="${id}" data-setting="palette"><span class="swatch" data-palette="${id}" aria-hidden="true"><i></i><i></i><i></i></span><b>${name}</b></label>`).join(''));
+document.addEventListener('click', (ev) => { if (!$('#palette-menu').hidden && !ev.target.closest('.palettes')) togglePalettes(false); });
+document.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Escape' || $('#palette-menu').hidden) return;
+  ev.stopImmediatePropagation(); // leave an open bloom open
+  togglePalettes(false);
+  $('#palette-btn').focus();
+});
+
 // ---------- render ----------
 let cloudBusy = false;
 let raf;
@@ -508,6 +541,7 @@ function render() {
   raf = requestAnimationFrame(doRender);
 }
 function doRender() {
+  applyPalette();
   $('#clock').textContent = fmtTime(new Date());
   $('#today-date').textContent = fmtDay(new Date(), { weekday: 'long', month: 'long', day: 'numeric' });
   $('#banner').hidden = !usingSamples();
@@ -927,6 +961,7 @@ async function doSync() {
 
 const actions = {
   close: () => dlg().close(),
+  palettes: () => togglePalettes($('#palette-menu').hidden),
   'filter-tasks': (el) => { ui.taskFilter = el.dataset.v; openPart('tasks'); },
   bud: (el) => flower.open(el.dataset.v),
   'bloom-close': () => flower.close(),

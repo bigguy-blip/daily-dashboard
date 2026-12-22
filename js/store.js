@@ -20,8 +20,7 @@ const LOCAL_SETTINGS = ['syncVia', 'view', 'hideMoney', 'extAuto'];
 const defaults = () => ({
   settings: {
     name: '',
-    theme: 'auto',          // auto | light | dark
-    accent: '#4f6bff',
+    palette: 'golden',      // one of PALETTES in app.js
     weekStart: 0,           // 0 = Sunday, 1 = Monday
     clock24: false,
     showSamples: true,
