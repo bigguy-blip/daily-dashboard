@@ -100,7 +100,9 @@ async function deliverNow({ tabId, url, quiet }) {
 
 // ---------- reading ----------
 async function readOnce(tabId, site) {
-  const [{ result }] = await chrome.scripting.executeScript({ target: { tabId }, files: [site.id === 'robinhood' ? 'reader.js' : 'collect.js'] });
+  // A page that Chrome has paused never answers.
+  const asleep = sleep(5000).then(() => [{ result: { ok: false, reason: 'asleep' } }]);
+  const [{ result }] = await Promise.race([chrome.scripting.executeScript({ target: { tabId }, files: [site.id === 'robinhood' ? 'reader.js' : 'collect.js'] }), asleep]);
   return result;
 }
 // What has to stay the same for a reading to count as settled. Prices move, so they are left out.
@@ -128,6 +130,7 @@ async function readSettled(tabId, site) {
   for (const wait of [1500, 1500, 2000, 3000, 4000, 6000]) {
     await sleep(wait);
     r = await readOnce(tabId, site);
+    if (r?.reason === 'asleep') return r;
     if (!r?.ok) { last = ''; continue; }
     const shape = shapeOf(site, r);
     if (shape === last) return r;
@@ -137,7 +140,7 @@ async function readSettled(tabId, site) {
 }
 
 // ---------- automatic updates ----------
-// Only pages the person has open are read. Nothing is opened or reloaded unless they press "Update everything now".
+// Pages the person has open are read where they are. The rest are visited in the tab behind the dot, further down.
 const reading = new Set();
 async function readQuietly(tabId, site) {
   if (reading.has(tabId)) return;
@@ -158,7 +161,7 @@ async function refreshOpenTabs() {
   for (const site of SITES) {
     if (site.id === 'robinhood' || !(await allowed(site.origins))) continue;
     for (const tab of await chrome.tabs.query({ url: site.origins })) {
-      if (tab.discarded || tab.status !== 'complete' || siteFor(tab.url)?.id !== site.id || reading.has(tab.id)) continue;
+      if (tab.discarded || tab.status !== 'complete' || siteFor(tab.url)?.id !== site.id || reading.has(tab.id) || opened.has(tab.id)) continue;
       const r = await readOnce(tab.id, site).catch(() => null);
       if (r?.ok) await keep(site, r, tab.url);
     }
@@ -174,7 +177,12 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   try {
     const site = siteFor(tab.url);
     if (site && await allowed(site.origins)) await readQuietly(tabId, site);
-    else if (info.status === 'complete' && bare(tab.url) === dash) { await deliver({ tabId, quiet: true }); await refreshOpenTabs(); }
+    else if (info.status === 'complete' && bare(tab.url) === dash) {
+      await chrome.storage.session.remove(['rest', 'trouble']);
+      await deliver({ tabId, quiet: true });
+      await refreshOpenTabs();
+      await round();
+    }
   } catch { /* the tab was closed or moved on; the next visit tries again */ }
 });
 chrome.tabs.onActivated.addListener(async ({ tabId }) => {
@@ -184,41 +192,143 @@ chrome.tabs.onActivated.addListener(async ({ tabId }) => {
 });
 chrome.runtime.onInstalled.addListener(() => chrome.alarms.create('refresh', { periodInMinutes: 5 }));
 chrome.runtime.onStartup.addListener(() => chrome.alarms.create('refresh', { periodInMinutes: 5 }));
-chrome.alarms.onAlarm.addListener(() => { refreshOpenTabs().catch(() => {}); });
+chrome.alarms.onAlarm.addListener(() => { refreshOpenTabs().then(() => round()).catch(() => {}); });
 
-// ---------- "Update everything now" ----------
-// The person pressed the button, so each app that is on is opened in the background, read and closed again.
+// ---------- the tab behind the dot ----------
+// One tab in a collapsed, unnamed tab group visits the apps that aren't open anyway, one after another.
+// chrome.storage.session: hidden { tab, group }, visited { app: time }, rest (the person closed it), trouble { app: reason }
+const EVERY = 15 * 60e3;
+const PARKED = chrome.runtime.getURL('parked.html');
 const opened = new Set();
-async function updateAll() {
-  const homes = (await get('homes')) || {};
-  const report = await Promise.all(SITES.map(async (site) => {
-    if (site.id === 'robinhood' || !(await allowed(site.origins))) return null;
-    const open = (await chrome.tabs.query({ url: site.origins })).find((t) => siteFor(t.url)?.id === site.id);
-    const url = homes[site.id] || site.open;
-    if (!open && !url) return { name: site.name, reason: 'visit-once' };
-    let mine;
-    try {
-      const tab = open || (mine = await chrome.tabs.create({ url, active: false }));
-      if (mine) { opened.add(mine.id); await loaded(mine.id); }
-      const now = await chrome.tabs.get(tab.id);
-      // Sent somewhere else, usually to a sign-in page.
-      if (siteFor(now.url)?.id !== site.id) return { name: site.name, reason: 'sign-in' };
-      const r = await readSettled(tab.id, site);
-      if (!r?.ok) return { name: site.name, reason: r?.reason || 'not-found' };
-      await keep(site, r, now.url);
-      return { name: site.name, ok: true };
-    } catch { return { name: site.name, reason: 'not-found' }; } finally {
-      if (mine) { opened.delete(mine.id); await chrome.tabs.remove(mine.id).catch(() => {}); }
-    }
-  }));
-  const dash = await dashboardUrl();
-  const sent = dash ? await deliver({ url: dash, quiet: true }) : { ok: false };
-  return { report: report.filter(Boolean), sent };
+const session = async (key) => (await chrome.storage.session.get(key))[key];
+const mark = (key, id, value) => inTurn(async () => { const all = (await session(key)) || {}; if (value) all[id] = value; else delete all[id]; await chrome.storage.session.set({ [key]: all }); });
+
+async function hiddenTab() {
+  const { tab: id, group } = (await session('hidden')) || {};
+  const tab = id && await chrome.tabs.get(id).catch(() => null);
+  return tab && tab.groupId === group ? tab : null;
 }
+async function closeHidden() {
+  const tab = await hiddenTab();
+  await chrome.storage.session.remove('hidden');
+  if (tab && !tab.active) await chrome.tabs.remove(tab.id).catch(() => {});
+}
+async function openHidden(windowId) {
+  const have = await hiddenTab();
+  if (have) return have;
+  // Chrome brings tabs back after a restart, under new ids.
+  const old = (await chrome.tabs.query({ url: PARKED })).filter((t) => !t.active);
+  if (old.length) await chrome.tabs.remove(old.map((t) => t.id));
+  const tab = await chrome.tabs.create({ url: PARKED, active: false, ...(windowId && { windowId }) });
+  const group = await chrome.tabs.group({ tabIds: [tab.id], ...(windowId && { createProperties: { windowId } }) });
+  await chrome.tabGroups.update(group, { collapsed: true, title: '', color: 'grey' });
+  await chrome.tabs.update(tab.id, { autoDiscardable: false });
+  await chrome.storage.session.set({ hidden: { tab: tab.id, group } });
+  return chrome.tabs.get(tab.id);
+}
+
+// Chrome pauses pages in a collapsed group, except pages that hold a lock. So each page takes one while it is read.
+const stayAwake = () => { if (!window.dashboardAwake) { window.dashboardAwake = true; navigator.locks?.request('daily-dashboard-reading', () => new Promise(() => {})); } };
+const wake = (tabId) => chrome.scripting.executeScript({ target: { tabId }, func: stayAwake, injectImmediately: true }).catch(() => {});
+function goTo(tabId, url) {
+  return new Promise((resolve) => {
+    let started = false;
+    const finish = () => { chrome.tabs.onUpdated.removeListener(watch); clearTimeout(timer); resolve(); };
+    const watch = (id, info) => {
+      if (id !== tabId || !info.status) return;
+      if (info.status === 'loading') started = true;
+      wake(tabId);
+      if (started && info.status === 'complete') finish();
+    };
+    const timer = setTimeout(finish, 20000);
+    chrome.tabs.onUpdated.addListener(watch);
+    chrome.tabs.update(tabId, { url }).catch(finish);
+  });
+}
+async function visit(tab, site, url) {
+  await goTo(tab.id, url);
+  const now = await chrome.tabs.get(tab.id);
+  // Sent somewhere else, usually to a sign-in page.
+  if (siteFor(now.url)?.id !== site.id) return { ok: false, reason: 'sign-in' };
+  await wake(tab.id);
+  let r = await readSettled(tab.id, site);
+  if (r?.reason === 'asleep') {
+    await chrome.tabGroups.update(now.groupId, { collapsed: false });
+    r = await readSettled(tab.id, site);
+    await chrome.tabGroups.update(now.groupId, { collapsed: true });
+  }
+  if (r?.ok) await keep(site, r, now.url);
+  return r?.ok ? { ok: true } : { ok: false, reason: r?.reason || 'not-found' };
+}
+
+// all: the person pressed "Update everything now". Otherwise only apps that are due and not open in a tab.
+let rounds = Promise.resolve();
+const round = (all) => { const p = rounds.then(() => roundNow(all)); rounds = p.catch(() => {}); return p; };
+async function roundNow(all) {
+  const dash = await dashboardUrl();
+  const home = dash && await dashboardTab(dash);
+  const on = (await get('background')) !== false;
+  if (!all && (!home || !on || await session('rest'))) { if (!home || !on) await closeHidden(); return []; }
+  const homes = (await get('homes')) || {};
+  const report = [];
+  let tab;
+  try {
+    for (const site of SITES) {
+      if (site.id === 'robinhood' || !(await allowed(site.origins))) continue;
+      const hidden = await hiddenTab();
+      const open = (await chrome.tabs.query({ url: site.origins })).find((t) => t.id !== hidden?.id && !t.discarded && siteFor(t.url)?.id === site.id);
+      const [visited, trouble] = [(await session('visited')) || {}, (await session('trouble')) || {}];
+      if (!all && (open || trouble[site.id] === 'sign-in' || Date.now() - (visited[site.id] || 0) < EVERY)) continue;
+      const url = homes[site.id] || site.open;
+      let r;
+      try {
+        if (open) { r = await readSettled(open.id, site); if (r?.ok) await keep(site, r, open.url); }
+        else if (!url) r = { ok: false, reason: 'visit-once' };
+        else {
+          tab = await openHidden(home?.windowId);
+          if (tab.active) return report; // the person is looking at it
+          opened.add(tab.id);
+          await chrome.storage.session.set({ now: site.name });
+          await mark('visited', site.id, Date.now());
+          r = await visit(tab, site, url);
+        }
+      } catch { r = { ok: false, reason: 'not-found' }; }
+      await mark('trouble', site.id, r?.ok ? null : r?.reason || 'not-found');
+      report.push(r?.ok ? { name: site.name, ok: true } : { name: site.name, reason: r?.reason || 'not-found' });
+      if (tab && !(await hiddenTab())) break; // closed or taken out of the group in the meantime
+    }
+  } finally {
+    await chrome.storage.session.remove('now');
+    if (tab) {
+      if (on && await hiddenTab()) await goTo(tab.id, PARKED);
+      else await closeHidden();
+      opened.delete(tab.id);
+    }
+  }
+  if (dash && report.some((r) => r.ok)) await deliver({ url: dash, quiet: true });
+  return report;
+}
+async function updateAll() {
+  const report = await round(true);
+  const dash = await dashboardUrl();
+  return { report, sent: dash ? await deliver({ url: dash, quiet: true }) : { ok: false } };
+}
+
+chrome.tabs.onRemoved.addListener(async (tabId, { isWindowClosing }) => {
+  const hidden = await session('hidden');
+  if (hidden?.tab === tabId) {
+    await chrome.storage.session.remove('hidden');
+    // Closing it means "not now". It comes back when the dashboard is opened again.
+    if (!isWindowClosing) await chrome.storage.session.set({ rest: true });
+  } else if (hidden) {
+    const dash = await dashboardUrl();
+    if (!dash || !(await dashboardTab(dash))) await closeHidden();
+  }
+});
 
 chrome.runtime.onMessage.addListener((msg, _from, reply) => {
   if (msg?.type === 'update-all') { updateAll().then(reply, (err) => reply({ report: [], sent: { ok: false, error: err.message } })); return true; }
-  if (msg?.type === 'refresh') { refreshOpenTabs().then(() => reply({}), () => reply({})); return true; }
+  if (msg?.type === 'refresh') { refreshOpenTabs().then(() => round()).then(() => reply({}), () => reply({})); return true; }
   if (msg?.type !== 'deliver') return false;
   deliver(msg).catch((err) => ({ ok: false, error: err.message })).then(async (r) => {
     // Kept so the popup can show it if it was closed in the meantime.

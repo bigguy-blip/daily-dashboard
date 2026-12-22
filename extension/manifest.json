@@ -1,12 +1,12 @@
 {
   "manifest_version": 3,
   "name": "Daily Dashboard Importer",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Brings your mail, calendar, tasks, school work and holdings into your Daily Dashboard from pages you are signed in to. No keys, no server.",
   "minimum_chrome_version": "111",
   "action": { "default_popup": "popup.html", "default_title": "Daily Dashboard Importer" },
   "background": { "service_worker": "background.js" },
-  "permissions": ["activeTab", "scripting", "storage", "alarms"],
+  "permissions": ["activeTab", "scripting", "storage", "alarms", "tabGroups"],
   "optional_host_permissions": ["https://*/*", "http://localhost/*"],
   "icons": { "16": "icons/icon-16.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" }
 }

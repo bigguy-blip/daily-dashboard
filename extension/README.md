@@ -10,8 +10,8 @@ A browser extension that fills the dashboard from apps you are already signed in
 
 ## Use
 1. Open your dashboard, click the icon and turn on your apps. Chrome asks you to allow those sites.
-2. Click **Update everything now**. It opens each app that is on in the background, reads it and closes it again.
-3. Your apps are in the dashboard. From then on they update whenever you have them open, about every 5 minutes.
+2. Click **Update everything now**. It reads each app that is on, one after another, in one tab behind a small grey dot in the tab strip.
+3. Your apps are in the dashboard. From then on, while the dashboard is open, apps you have open update about every 5 minutes and the others every 15 minutes. Closing the dashboard closes the dot. To stop it, turn off **Refresh in the background**.
 
 On any other website, the icon saves the page, or the text you selected, as a task.
 
@@ -28,7 +28,7 @@ On any other website, the icon saves the page, or the text you selected, as a ta
 ## Privacy
 - It reads what is on the page. It never reads passwords, cookies, sign-in tokens or the body of an email.
 - It can only see the sites you turned on, plus a page where you click its icon.
-- It opens pages only when you press **Update everything now**, and never opens Robinhood by itself.
+- It opens the apps you turned on in the tab behind the dot, and never opens Robinhood by itself.
 - It sends nothing outside your browser. If you use the dashboard's device sync, calendars and tasks go to your own Drive or OneDrive like the rest. Mail does not.
 
 ## Known limits
