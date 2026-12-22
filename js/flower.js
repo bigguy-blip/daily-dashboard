@@ -3,16 +3,19 @@
 // Closing plays the same animation backwards.
 
 // Each bud: the part it opens, its label, and where it sits on the drawing (percent of the square).
+// face turns its lily towards open space, away from the neighbouring labels and the screen edge.
+// solid keeps the drawing visible behind the lily, so the vase doesn't get a hole in it.
 export const BUDS = [
-  { id: 'calendar', label: 'Calendar', x: 18.5, y: 14 },
-  { id: 'sync', label: 'Sync', x: 86, y: 9.5, left: true },
-  { id: 'reminders', label: 'Reminders', x: 15, y: 60 },
-  { id: 'tasks', label: 'Tasks', x: 50, y: 47.5 },
-  { id: 'inbox', label: 'Email', x: 86, y: 60, left: true },
+  { id: 'calendar', label: 'Calendar', x: 18.5, y: 14, face: 'rotate(-30)' },
+  { id: 'sync', label: 'Sync', x: 86, y: 9.5, left: true, face: 'scale(-1 1) rotate(20)' },
+  { id: 'reminders', label: 'Reminders', x: 15, y: 60, face: 'rotate(-50)' },
+  { id: 'tasks', label: 'Tasks', x: 47, y: 33, face: 'rotate(-35)' },
+  { id: 'inbox', label: 'Email', x: 86, y: 60, left: true, face: 'scale(-1 1) rotate(-50)' },
   { id: 'finance', label: 'Finances', x: 25, y: 72.5 },
-  { id: 'today', label: 'Today', x: 57, y: 87 },
+  { id: 'today', label: 'Today', x: 57, y: 87, face: 'rotate(-60)', solid: true },
 ];
 
+const BLOOM_REACH = 82; // how far an open lily spreads from its bud, in px
 const CLOSE_MS = 1600; // the whole opening, played backwards
 
 function geo() {
@@ -115,10 +118,21 @@ export function createFlower({ app, art, buds, bloom, onOpen, onClose }) {
   }
 
   // Marks the open bud without redrawing the buds, so their pulses keep running smoothly.
+  // Labels the lily would grow over are marked too, so they can step back while it is open.
   function markBud() {
-    for (const el of buds.children) {
+    const cur = st.open && BUDS.find((x) => x.id === st.cur);
+    const cx = cur ? buds.clientWidth * cur.x / 100 : 0, cy = cur ? buds.clientHeight * cur.y / 100 : 0;
+    const near = [...buds.children].map((el) => {
+      if (!cur) return false;
+      const lbl = el.querySelector('.lbl');
+      const left = el.offsetLeft + lbl.offsetLeft, y = el.offsetTop + el.offsetHeight / 2;
+      const dx = Math.max(left - cx, 0, cx - left - lbl.offsetWidth);
+      return Math.hypot(dx, y - cy) < BLOOM_REACH;
+    });
+    for (const [i, el] of [...buds.children].entries()) {
       const on = st.open && st.cur === el.dataset.v;
       el.classList.toggle('on', on);
+      el.classList.toggle('near', near[i] && !on);
       el.setAttribute('aria-expanded', on);
     }
   }
@@ -132,7 +146,7 @@ export function createFlower({ app, art, buds, bloom, onOpen, onClose }) {
     bloom.className = `bl${st.k ? ' k1' : ''}${st.lily === 'd' ? ' turn' : ''}`;
     bloom.style.left = `${b.x}%`;
     bloom.style.top = `${b.y}%`;
-    bloom.innerHTML = `<svg viewBox="-80 -75 180 160" width="252" height="224" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${LILIES[st.lily]}</svg>`;
+    bloom.innerHTML = `${b.solid ? '' : '<i class="clearing"></i>'}<svg viewBox="-80 -75 180 160" width="252" height="224" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="${b.face || ''}">${LILIES[st.lily]}</g></svg>`;
     onOpen(id);
     markBud();
     bloom.hidden = false;

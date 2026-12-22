@@ -340,7 +340,7 @@ input:not([type=checkbox]):not([type=color]), select, textarea { background: var
 
 /* desktop: the flower moves aside for the panel */
 .app.open .art { transform: translateX(-216px) scale(.72); transition-delay: .5s; }
-.app.rev .art { transition-delay: .5s; }
+.app.rev .art { transition-delay: .5s; transition-timing-function: cubic-bezier(.8,0,.7,.3); }
 .app.open .panel { animation: p0 .5s cubic-bezier(.2,.8,.2,1) .7s both; }
 .app.open.k1 .panel { animation-name: p1; }
 .app.rev .panel { animation: p2 .5s cubic-bezier(.2,.8,.2,1) .4s reverse both; }
@@ -361,7 +361,19 @@ input:not([type=checkbox]):not([type=color]), select, textarea { background: var
 .bl.fold .pt,.bl.k1.fold .pt{animation:d2 .85s cubic-bezier(.3,.6,.3,1) reverse both;animation-delay:calc(.75s - var(--d,0s))}@keyframes d2{from{stroke-dashoffset:160}to{stroke-dashoffset:0}}
 .bl.fold .sm,.bl.k1.fold .sm{animation:f2 .4s ease-out .65s reverse both}@keyframes f2{from{opacity:0}to{opacity:1}}
 .bl.turn.fold svg,.bl.turn.k1.fold svg{animation:t2 1.3s cubic-bezier(.2,.7,.2,1) .3s reverse both}@keyframes t2{from{transform:perspective(500px) rotateY(70deg) rotateZ(-12deg)}to{transform:none}}
-.bl svg { overflow: visible; }
+.bl svg { overflow: visible; position: relative; }
+/* while a lily is open: the rest of the drawing steps back, and the lines right behind the lily fade out */
+.clearing { position: absolute; left: 112px; top: 105px; width: 290px; height: 290px; margin: -145px 0 0 -145px; border-radius: 50%;
+  background: radial-gradient(closest-side, var(--bg) 58%, color-mix(in srgb, var(--bg) 70%, transparent) 76%, transparent); animation: f0 .5s linear .1s both; }
+.bl.k1 .clearing { animation-name: f1; }
+.bl.fold .clearing, .bl.k1.fold .clearing { animation: f2 .5s linear 1s reverse both; }
+.flower-art { transition: opacity .7s ease-in-out; }
+.app.open .flower-art { opacity: .5; transition-delay: .1s; }
+.app.rev .flower-art { transition-delay: .8s; }
+.app.open .bud::before, .app.rev .bud::before { visibility: hidden; }
+.bud .lbl { transition: opacity .3s; }
+.app.open .bud.near .lbl { opacity: 0; }
+.app.rev .bud.near .lbl { transition-delay: 1.3s; }
 .bl[hidden] { display: none; }
 
 /* narrow screens: the panel rises from the bottom */
@@ -379,7 +391,7 @@ input:not([type=checkbox]):not([type=color]), select, textarea { background: var
 @container app (max-width: 500px) {
   .app.open .art { transform: translateY(-170px) scale(.8); }
 }
-@media (prefers-reduced-motion: reduce) { .art, .app .top { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .art, .app .top, .flower-art, .bud .lbl { transition: none !important; } }
 .src.google { color: #9ec1ff; } .src.microsoft { color: #7cc4ff; } .src.apple { color: #ffc36b; }
 .panel > .phead h2 { font-size: 30px; line-height: 1.1; font-weight: 400; color: var(--accent); text-transform: none; letter-spacing: 0; }
 .phead > div { display: flex; flex-direction: column-reverse; gap: 2px; }
