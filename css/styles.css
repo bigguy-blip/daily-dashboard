@@ -322,7 +322,9 @@ input:not([type=checkbox]):not([type=color]), select, textarea { background: var
 
 .bud { position: absolute; width: 48px; height: 48px; margin: -24px 0 0 -24px; border: 0; background: none; border-radius: 50%; cursor: pointer; display: grid; place-items: center; padding: 0; color: var(--text); }
 .bud .dot { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--accent); background: var(--bg); box-shadow: 0 0 0 4px color-mix(in srgb, var(--bg) 55%, transparent); }
-.bud.on .dot { background: var(--accent); }
+.bud.on .dot { border-width: 1px; transform: scale(.55); box-shadow: none; }
+.bud .dot { transition: transform .4s; }
+.app.rev .bud.on .dot { transform: none; transition-delay: 1.2s; }
 .bud::before { content: ""; position: absolute; inset: 8px; border-radius: 50%; border: 1px solid var(--accent); animation: pulse 2.8s ease-out infinite; }
 @keyframes pulse { from { transform: scale(.5); opacity: .9; } to { transform: scale(1.6); opacity: 0; } }
 .bud .lbl { position: absolute; left: 42px; top: 50%; transform: translateY(-50%); white-space: nowrap; font-size: 14px; background: color-mix(in srgb, var(--card) 88%, transparent); padding: 4px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
@@ -350,21 +352,21 @@ input:not([type=checkbox]):not([type=color]), select, textarea { background: var
 @keyframes q2{from{transform:translateY(100%)}to{transform:none}}@keyframes q0{from{transform:translateY(100%)}to{transform:none}}@keyframes q1{from{transform:translateY(100%)}to{transform:none}}
 .bl{position:absolute;width:252px;height:224px;margin:-105px 0 0 -112px;transform-origin:112px 105px;pointer-events:none;animation:g0 1s cubic-bezier(.2,.8,.2,1) both}.bl.k1{animation-name:g1}
 @keyframes g0{from{transform:scale(.2) rotate(-25deg)}to{transform:none}}@keyframes g1{from{transform:scale(.2) rotate(-25deg)}to{transform:none}}
-.bl .pt{stroke-dasharray:160;animation:d0 .85s cubic-bezier(.3,.6,.3,1) both}.bl.k1 .pt{animation-name:d1}
-@keyframes d0{from{stroke-dashoffset:160}to{stroke-dashoffset:0}}@keyframes d1{from{stroke-dashoffset:160}to{stroke-dashoffset:0}}
+.bl .pt{stroke-dasharray:var(--l);animation:d0 .85s cubic-bezier(.3,.6,.3,1) both}.bl.k1 .pt{animation-name:d1}
+@keyframes d0{from{stroke-dashoffset:var(--l)}to{stroke-dashoffset:0}}@keyframes d1{from{stroke-dashoffset:var(--l)}to{stroke-dashoffset:0}}
 .bl.turn svg{animation:t0 1.3s cubic-bezier(.2,.7,.2,1) both}.bl.turn.k1 svg{animation-name:t1}
 @keyframes t0{from{transform:perspective(500px) rotateY(70deg) rotateZ(-12deg)}to{transform:none}}@keyframes t1{from{transform:perspective(500px) rotateY(70deg) rotateZ(-12deg)}to{transform:none}}
-.bl .sm{animation:f0 .4s ease-out .55s both}.bl.k1 .sm{animation-name:f1}
+.bl .sm{animation:f0 .3s ease-out calc(.5s + var(--d,0s)) both}.bl.k1 .sm{animation-name:f1}
 @keyframes f0{from{opacity:0}to{opacity:1}}@keyframes f1{from{opacity:0}to{opacity:1}}
 .bl .pt{animation-delay:var(--d,0s)}
 .bl.fold,.bl.k1.fold{animation:g2 1s cubic-bezier(.2,.8,.2,1) .6s reverse both}@keyframes g2{from{transform:scale(.2) rotate(-25deg)}to{transform:none}}
-.bl.fold .pt,.bl.k1.fold .pt{animation:d2 .85s cubic-bezier(.3,.6,.3,1) reverse both;animation-delay:calc(.75s - var(--d,0s))}@keyframes d2{from{stroke-dashoffset:160}to{stroke-dashoffset:0}}
-.bl.fold .sm,.bl.k1.fold .sm{animation:f2 .4s ease-out .65s reverse both}@keyframes f2{from{opacity:0}to{opacity:1}}
+.bl.fold .pt,.bl.k1.fold .pt{animation:d2 .85s cubic-bezier(.3,.6,.3,1) reverse both;animation-delay:calc(.75s - var(--d,0s))}@keyframes d2{from{stroke-dashoffset:var(--l)}to{stroke-dashoffset:0}}
+.bl.fold .sm,.bl.k1.fold .sm{animation:f2 .3s ease-out calc(.8s - var(--d,0s)) reverse both}@keyframes f2{from{opacity:0}to{opacity:1}}
 .bl.turn.fold svg,.bl.turn.k1.fold svg{animation:t2 1.3s cubic-bezier(.2,.7,.2,1) .3s reverse both}@keyframes t2{from{transform:perspective(500px) rotateY(70deg) rotateZ(-12deg)}to{transform:none}}
 .bl svg { overflow: visible; position: relative; }
 /* the drawing fades to a faint trace in step with the lily growing, and comes back in step with it folding */
 .flower-art { transition: opacity .9s cubic-bezier(.3,.6,.3,1); }
-.app.open .flower-art { opacity: .15; }
+.app.open .flower-art { opacity: .22; }
 .app.rev .flower-art { transition-delay: .7s; transition-timing-function: cubic-bezier(.7,0,.7,.4); }
 .app.open .bud::before, .app.rev .bud::before { visibility: hidden; }
 .bud .lbl { transition: opacity .3s; }
@@ -387,7 +389,7 @@ input:not([type=checkbox]):not([type=color]), select, textarea { background: var
 @container app (max-width: 500px) {
   .app.open .art { transform: translateY(-170px) scale(.8); }
 }
-@media (prefers-reduced-motion: reduce) { .art, .app .top, .flower-art, .bud .lbl { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .art, .app .top, .flower-art, .bud .lbl, .bud .dot { transition: none !important; } }
 .src.google { color: #9ec1ff; } .src.microsoft { color: #7cc4ff; } .src.apple { color: #ffc36b; }
 .panel > .phead h2 { font-size: 30px; line-height: 1.1; font-weight: 400; color: var(--accent); text-transform: none; letter-spacing: 0; }
 .phead > div { display: flex; flex-direction: column-reverse; gap: 2px; }
