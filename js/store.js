@@ -15,7 +15,7 @@ export const WIDGETS = {
 // Collections that are synced between devices, merged item by item.
 export const SYNCED = ['tasks', 'reminders', 'events', 'rules', 'ics', 'accounts', 'holdings', 'bills', 'spend'];
 // Settings that stay on this device only.
-const LOCAL_SETTINGS = ['syncVia', 'view', 'hideMoney', 'extAuto'];
+const LOCAL_SETTINGS = ['syncVia', 'view', 'hideMoney', 'extAuto', 'voiceHandsFree', 'voiceOnline', 'voiceTalk', 'voiceId'];
 
 const defaults = () => ({
   settings: {
@@ -36,6 +36,11 @@ const defaults = () => ({
     monthlyBudget: 0,
     hideMoney: false,       // blur amounts on this device
     extAuto: false,         // the browser extension may update holdings without asking
+    voiceHandsFree: false,  // listen for "Hey" and its name while the dashboard is on screen
+    voiceOnline: false,     // hands-free may use the browser's online speech service
+    voiceName: 'Dashboard', // what the assistant is called: "Hey Dashboard"
+    voiceId: '',            // which of this device's voices it speaks with ('' = automatic)
+    voiceTalk: true,        // the assistant answers out loud
     rhImported: 0,          // last Robinhood report import
     rhGuide: { step: 1, updating: false, requested: 0 }, // where the user is in the Robinhood import guide
   },
