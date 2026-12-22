@@ -362,14 +362,10 @@ input:not([type=checkbox]):not([type=color]), select, textarea { background: var
 .bl.fold .sm,.bl.k1.fold .sm{animation:f2 .4s ease-out .65s reverse both}@keyframes f2{from{opacity:0}to{opacity:1}}
 .bl.turn.fold svg,.bl.turn.k1.fold svg{animation:t2 1.3s cubic-bezier(.2,.7,.2,1) .3s reverse both}@keyframes t2{from{transform:perspective(500px) rotateY(70deg) rotateZ(-12deg)}to{transform:none}}
 .bl svg { overflow: visible; position: relative; }
-/* while a lily is open: the rest of the drawing steps back, and the lines right behind the lily fade out */
-.clearing { position: absolute; left: 112px; top: 105px; width: 290px; height: 290px; margin: -145px 0 0 -145px; border-radius: 50%;
-  background: radial-gradient(closest-side, var(--bg) 58%, color-mix(in srgb, var(--bg) 70%, transparent) 76%, transparent); animation: f0 .5s linear .1s both; }
-.bl.k1 .clearing { animation-name: f1; }
-.bl.fold .clearing, .bl.k1.fold .clearing { animation: f2 .5s linear 1s reverse both; }
-.flower-art { transition: opacity .7s ease-in-out; }
-.app.open .flower-art { opacity: .5; transition-delay: .1s; }
-.app.rev .flower-art { transition-delay: .8s; }
+/* the drawing fades to a faint trace in step with the lily growing, and comes back in step with it folding */
+.flower-art { transition: opacity .9s cubic-bezier(.3,.6,.3,1); }
+.app.open .flower-art { opacity: .15; }
+.app.rev .flower-art { transition-delay: .7s; transition-timing-function: cubic-bezier(.7,0,.7,.4); }
 .app.open .bud::before, .app.rev .bud::before { visibility: hidden; }
 .bud .lbl { transition: opacity .3s; }
 .app.open .bud.near .lbl { opacity: 0; }
@@ -405,7 +401,7 @@ input:not([type=checkbox]):not([type=color]), select, textarea { background: var
 }
 @keyframes p2 { from { opacity: 0; transform: translateX(36px); } to { opacity: 1; transform: none; } }
 /* keep the big flower drawing on its own layer so the moving bloom and panel don't make the browser redraw it every frame */
-.flower-art, #buds { position: absolute; inset: 0; will-change: transform; pointer-events: none; }
+.flower-art, #buds { position: absolute; inset: 0; will-change: transform, opacity; pointer-events: none; }
 .bud { pointer-events: auto; }
 .art, .bl, .panel { will-change: transform; }
 .logo.x { background: var(--bg); color: var(--accent); border: 1px solid var(--accent); }

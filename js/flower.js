@@ -4,7 +4,6 @@
 
 // Each bud: the part it opens, its label, and where it sits on the drawing (percent of the square).
 // face turns its lily towards open space, away from the neighbouring labels and the screen edge.
-// solid keeps the drawing visible behind the lily, so the vase doesn't get a hole in it.
 export const BUDS = [
   { id: 'calendar', label: 'Calendar', x: 18.5, y: 14, face: 'rotate(-30)' },
   { id: 'sync', label: 'Sync', x: 86, y: 9.5, left: true, face: 'scale(-1 1) rotate(20)' },
@@ -12,7 +11,7 @@ export const BUDS = [
   { id: 'tasks', label: 'Tasks', x: 47, y: 33, face: 'rotate(-35)' },
   { id: 'inbox', label: 'Email', x: 86, y: 60, left: true, face: 'scale(-1 1) rotate(-50)' },
   { id: 'finance', label: 'Finances', x: 25, y: 72.5 },
-  { id: 'today', label: 'Today', x: 57, y: 87, face: 'rotate(-60)', solid: true },
+  { id: 'today', label: 'Today', x: 57, y: 87, face: 'rotate(-60)' },
 ];
 
 const BLOOM_REACH = 82; // how far an open lily spreads from its bud, in px
@@ -146,7 +145,7 @@ export function createFlower({ app, art, buds, bloom, onOpen, onClose }) {
     bloom.className = `bl${st.k ? ' k1' : ''}${st.lily === 'd' ? ' turn' : ''}`;
     bloom.style.left = `${b.x}%`;
     bloom.style.top = `${b.y}%`;
-    bloom.innerHTML = `${b.solid ? '' : '<i class="clearing"></i>'}<svg viewBox="-80 -75 180 160" width="252" height="224" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="${b.face || ''}">${LILIES[st.lily]}</g></svg>`;
+    bloom.innerHTML = `<svg viewBox="-80 -75 180 160" width="252" height="224" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="${b.face || ''}">${LILIES[st.lily]}</g></svg>`;
     onOpen(id);
     markBud();
     bloom.hidden = false;
