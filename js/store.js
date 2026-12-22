@@ -15,7 +15,7 @@ export const WIDGETS = {
 // Collections that are synced between devices, merged item by item.
 export const SYNCED = ['tasks', 'reminders', 'events', 'rules', 'ics', 'accounts', 'holdings', 'bills', 'spend'];
 // Settings that stay on this device only.
-const LOCAL_SETTINGS = ['syncVia', 'view', 'hideMoney', 'extAuto', 'extItems'];
+const LOCAL_SETTINGS = ['syncVia', 'view', 'hideMoney', 'extAuto'];
 
 const defaults = () => ({
   settings: {
@@ -37,7 +37,6 @@ const defaults = () => ({
     monthlyBudget: 0,
     hideMoney: false,       // blur amounts on this device
     extAuto: false,         // the browser extension may update holdings without asking
-    extItems: false,        // the user confirmed once that the extension may bring in mail, events and tasks
     rhImported: 0,          // last Robinhood report import
     rhGuide: { step: 1, updating: false, requested: 0 }, // where the user is in the Robinhood import guide
   },

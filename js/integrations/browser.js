@@ -5,8 +5,10 @@ import { getState, update } from '../store.js';
 import { categoryFromList } from './google.js';
 
 export const APPS = { gmail: 'Gmail', gcal: 'Google Calendar', gtasks: 'Google Tasks', classroom: 'Google Classroom', outlook: 'Outlook mail', outcal: 'Outlook Calendar', todo: 'Microsoft To Do', canvas: 'Canvas' };
-// A direct sign-in brings the same data more completely, so it wins and nothing shows twice.
-const COVERED = { gmail: 'google', gcal: 'google', gtasks: 'google', outlook: 'microsoft', outcal: 'microsoft', todo: 'microsoft' };
+// A direct sign-in brings the same data more completely, so it wins and nothing shows twice. If it hasn't
+// worked for a day (expired, or that part was never allowed), the extension's reading is used in its place.
+const COVERED = { gmail: ['google', 'emails'], gcal: ['google', 'events'], gtasks: ['google', 'tasks'], outlook: ['microsoft', 'emails'], outcal: ['microsoft', 'events'], todo: ['microsoft', 'tasks'] };
+const DAY = 864e5;
 const COLORS = { gcal: '#3e63dd', outcal: '#0b8a8a' };
 const MAX = 500;
 
@@ -69,13 +71,22 @@ export function addSaved({ add }) {
   return fresh.length;
 }
 
-const shown = (site) => !(COVERED[site] && getState().connections[COVERED[site]]);
+const shown = (site) => {
+  const [id, part] = COVERED[site] || [];
+  const s = getState();
+  return !(id && s.connections[id] && Date.now() - (s.cache.synced[`${id}:${part}`] || 0) < DAY);
+};
 const unique = (list) => [...new Map(list.map((x) => [x.id, x])).values()];
 export const browser = {
   // Mail stays on the device that read it, so other devices don't list it.
   sources: () => Object.entries(getState().ext).filter(([key, s]) => s.tasks || s.events || getState().cache.emails[`ext:${key}`]).map(([key, s]) => ({ key, name: APPS[s.site] || 'App', covered: !shown(s.site), updated: getState().cache.synced[`ext:${key}`] || s.updated,
     count: (s.tasks || s.events || getState().cache.emails[`ext:${key}`] || []).length })),
   emails: (cached) => unique(Object.entries(cached).filter(([k]) => k.startsWith('ext:') && shown(k.split(':')[1])).flatMap(([, v]) => v)),
+  // Whether the extension stands in for a direct sign-in's emails, events or tasks.
+  replaces: (id, part) => Object.values(getState().ext).some((x) => {
+    const c = COVERED[x.site];
+    return c && c[0] === id && c[1] === part && shown(x.site);
+  }),
   events: () => unique(Object.values(getState().ext).filter((s) => shown(s.site)).flatMap((s) => s.events || [])),
   tasks: () => unique(Object.values(getState().ext).filter((s) => shown(s.site)).flatMap((s) => s.tasks || [])),
   remove(key) {

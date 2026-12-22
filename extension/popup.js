@@ -22,7 +22,7 @@ async function send(target, btn) {
   btn.disabled = true;
   btn.textContent = 'Sending…';
   const r = await chrome.runtime.sendMessage({ type: 'deliver', ...target });
-  if (r.ok) show('Sent', p('Look in your dashboard. If it asks, check the list and confirm it there.'));
+  if (r.ok) show(r.items ? 'Your apps are in' : 'Sent', p(r.holdings ? 'If your dashboard asks about Robinhood, check the list and confirm it there.' : 'They are in your dashboard now.'));
   else { btn.disabled = false; btn.textContent = 'Try again'; btn.before(p(r.error, 'bad')); }
 }
 async function sendButton() {

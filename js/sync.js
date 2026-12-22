@@ -49,7 +49,7 @@ async function runProvider(p, r, onChange) {
   await Promise.all(Object.entries(p.parts).map(async ([part, fn]) => {
     try {
       const data = await fn(r);
-      update((s) => { s.cache[part][p.id] = data; }, { fromSync: true });
+      update((s) => { s.cache[part][p.id] = data; s.cache.synced[`${p.id}:${part}`] = Date.now(); }, { fromSync: true });
     } catch (err) {
       problems.push(`${PART_LABEL[part]}: ${err.message}`);
       reconnect ||= !!err.reconnect;
@@ -62,17 +62,17 @@ async function runProvider(p, r, onChange) {
   onChange();
 }
 
+const direct = (part) => Object.entries(getState().cache[part]).filter(([k]) => !k.startsWith('ext:') && !browser.replaces(k, part)).flatMap(([, v]) => v);
 export function allEmails() {
-  const cached = getState().cache.emails;
-  return [...Object.entries(cached).filter(([k]) => !k.startsWith('ext:')).flatMap(([, v]) => v), ...browser.emails(cached)];
+  return [...direct('emails'), ...browser.emails(getState().cache.emails)];
 }
 export function allRemoteEvents() {
-  return [...Object.values(getState().cache.events).flat(), ...browser.events()];
+  return [...direct('events'), ...browser.events()];
 }
 // Tasks from Google Tasks, Microsoft To Do, Apple Reminders and the browser extension.
 export function externalTasks() {
   const s = getState();
-  return [...Object.values(s.cache.tasks).flat(), ...apple.tasks(), ...browser.tasks()].filter((t) => !s.done[t.id]);
+  return [...direct('tasks'), ...apple.tasks(), ...browser.tasks()].filter((t) => !s.done[t.id]);
 }
 export function hasAnyConnection() {
   const s = getState();

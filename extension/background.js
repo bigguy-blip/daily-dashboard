@@ -24,6 +24,10 @@ function handOver(type, payload) {
   });
 }
 
+// What the open dashboard understands: "holdings-v1 items-v1", or '' when the page isn't the dashboard.
+const abilities = () => document.querySelector('meta[name="daily-dashboard"]')?.content || '';
+const TOO_OLD = 'Your dashboard is an older version that can only take Robinhood, so your other apps were not brought in. Refresh the dashboard and try again. What was read is kept here until it works.';
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const bare = (url) => (url || '').split(/[?#]/)[0];
 const get = async (key) => (await chrome.storage.local.get(key))[key];
@@ -70,7 +74,8 @@ async function deliverNow({ tabId, url, quiet }) {
     || { ok: false, error: 'The dashboard couldn\u2019t be reached.' };
   let result = { ok: true };
   if (sources.length || add.length) {
-    result = await send('items', { id: crypto.randomUUID(), sources, add });
+    const [{ result: can }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: abilities });
+    result = can && !can.split(' ').includes('items-v1') ? { ok: false, error: TOO_OLD } : await send('items', { id: crypto.randomUUID(), sources, add });
     if (result.ok) {
       await inTurn(async () => {
         // Newer readings may have arrived while these were being handed over; keep those.
@@ -90,7 +95,7 @@ async function deliverNow({ tabId, url, quiet }) {
     await chrome.tabs.update(tab.id, { active: true });
     await chrome.windows.update(tab.windowId, { focused: true });
   }
-  return result;
+  return { ...result, items: sources.length + add.length, holdings: !!pending };
 }
 
 // ---------- reading ----------

@@ -699,24 +699,18 @@ function receiveExtension(msg) {
   if (key(before) !== key(getState().holdings.filter((h) => h.id.startsWith('rh-')))) toast('Robinhood holdings updated');
 }
 
-// Mail, events and tasks from the extension. The first time asks; after that they go straight in.
+// Mail, events and tasks from the extension. Turning an app on or pressing the button there was the yes,
+// so nothing here asks again. A second question could be closed or replaced, and the reading was lost.
 function receiveItems(msg) {
   const items = readItems(msg);
-  if (S().extItems) {
-    applyItems(items);
-    const n = addSaved(items);
-    if (n) toast(n === 1 ? 'Saved 1 task from a page' : `Saved ${n} tasks from pages`);
-    return;
-  }
-  if (msg.auto === true && dlg().open) throw new Error('The dashboard is busy.'); // don't replace what the user is typing
-  ui.extItems = items;
-  const part = (s) => (s.emails ? [s.emails.length, 'email'] : s.events ? [s.events.length, 'event'] : [(s.tasks || []).length, 'task']);
-  const line = (name, n, word) => `<li><div class="grow"><div class="title">${esc(name)}</div></div><b class="amt">${n} ${word}${n === 1 ? '' : 's'}</b></li>`;
-  openDialog('Bring in your apps', `
-    <p>The extension read these from pages you are signed in to:</p>
-    <ul class="list">${items.sources.map((s) => line(APPS[s.site], ...part(s))).join('')}${items.add.length ? line('Saved from pages', items.add.length, 'task') : ''}</ul>
-    <p class="muted small">After you confirm this once, new updates come in on their own. You can remove an app in Connections.</p>
-    <div class="actions"><button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="ext-items">Bring them in</button></div>`);
+  const fresh = items.sources.filter((x) => !getState().ext[x.key]);
+  applyItems(items);
+  const saved = addSaved(items);
+  const told = msg.auto === true ? fresh : items.sources;
+  const count = (part, word) => { const n = told.reduce((sum, x) => sum + (x[part]?.length || 0), 0); return n ? `${n} ${word}${n === 1 ? '' : 's'}` : ''; };
+  const parts = [count('emails', 'email'), count('events', 'event'), count('tasks', 'task'), saved ? `${saved} saved page${saved === 1 ? '' : 's'}` : ''].filter(Boolean);
+  if (parts.length) toast(`Brought in ${parts.join(', ')}`);
+  else if (told.length) toast('Your apps are up to date. There was nothing in them to bring in.');
 }
 
 function extPreviewDialog(result) {
@@ -800,13 +794,13 @@ function connectionsDialog() {
 
     <section class="conn">
       <header><span class="logo x">✿</span><div><h3>Browser extension</h3><p class="muted">The easy way. No keys: it reads the apps you are already signed in to in Chrome</p></div></header>
-      ${browser.sources().length ? `<ul class="list">${browser.sources().map((x) => `<li><div class="grow"><div class="title">${esc(x.name)}</div><div class="meta"><span class="${x.covered ? 'muted' : 'ok'}">${x.covered ? 'Not used, because you are signed in below' : `Updated ${esc(fmtDay(x.updated, { month: 'short', day: 'numeric' }))} ${esc(fmtTime(x.updated))}`}</span></div></div><button class="btn small" data-act="ext-remove" data-v="${esc(x.key)}">Remove</button></li>`).join('')}</ul>` : '<p class="muted">Gmail, Google Calendar, Google Tasks, Google Classroom, Outlook mail and calendar, Microsoft To Do, Canvas and Robinhood.</p>'}
+      ${browser.sources().length ? `<ul class="list">${browser.sources().map((x) => `<li><div class="grow"><div class="title">${esc(x.name)}</div><div class="meta"><span class="${x.covered ? 'muted' : 'ok'}">${x.covered ? 'Not used, because your sign-in below brings the same data' : `Updated ${esc(fmtDay(x.updated, { month: 'short', day: 'numeric' }))} ${esc(fmtTime(x.updated))}`}</span></div></div><button class="btn small" data-act="ext-remove" data-v="${esc(x.key)}">Remove</button></li>`).join('')}</ul>` : '<p class="muted">Gmail, Google Calendar, Google Tasks, Google Classroom, Outlook mail and calendar, Microsoft To Do, Canvas and Robinhood.</p>'}
       <div class="actions left"><a class="btn ${browser.sources().length ? '' : 'primary'}" href="extension.zip" download="Daily-Dashboard-Importer.zip">Download the extension</a></div>
       <details><summary>Set it up (2 minutes, Chrome or Edge on a computer)</summary><ol>
         <li>Download it and unzip the file.</li>
         <li>Open <code>chrome://extensions</code>, turn on <b>Developer mode</b>, click <b>Load unpacked</b> and choose the unzipped <b>extension</b> folder.</li>
         <li>Come back to this page, click the extension's icon and turn on your apps.</li>
-        <li>Click <b>Update everything now</b>, then confirm here.</li></ol>
+        <li>Click <b>Update everything now</b>. Your apps show up here.</li></ol>
         <p class="muted">Extensions don't run on phones. Your calendar and tasks reach your phone through device sync, which still needs the Google or Microsoft sign-in below. Mail read by the extension stays on this computer. If a school or work account doesn't allow tools like this, leave that app off.</p></details>
     </section>
 
@@ -957,12 +951,6 @@ const actions = {
   'view': (el) => update((s) => { s.settings.view = el.dataset.v; }),
   'cloud-sync': () => { cloudSync().then(() => toast(getState().cloud.error ? getState().cloud.error : 'Devices in sync', getState().cloud.error ? 'bad' : '')); },
   'ext-remove': (el) => { browser.remove(el.dataset.v); connectionsDialog(); },
-  'ext-items': () => {
-    const items = ui.extItems;
-    ui.extItems = null;
-    if (items) { applyItems(items); addSaved(items); update((s) => { s.settings.extItems = true; }); toast('Your apps are in the dashboard'); }
-    dlg().close();
-  },
   'apple-clear': () => { apple.clear(); connectionsDialog(); },
   'apple-paste': async () => {
     try {

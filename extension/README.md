@@ -11,7 +11,7 @@ A browser extension that fills the dashboard from apps you are already signed in
 ## Use
 1. Open your dashboard, click the icon and turn on your apps. Chrome asks you to allow those sites.
 2. Click **Update everything now**. It opens each app that is on in the background, reads it and closes it again.
-3. Confirm once in the dashboard. After that, apps update whenever you have them open, about every 5 minutes.
+3. Your apps are in the dashboard. From then on they update whenever you have them open, about every 5 minutes.
 
 On any other website, the icon saves the page, or the text you selected, as a task.
 
@@ -36,5 +36,5 @@ On any other website, the icon saves the page, or the text you selected, as a ta
 - It reads only. Finishing a task in the dashboard hides it there, so finish it in the app too.
 - Pages need to be in English. If a site changes its layout, that app stops updating until `collect.js` is fixed. The dashboard keeps the last good data.
 - Schools and workplaces can block extensions or outside tools. Leave an app off if yours doesn't allow this. The extension doesn't try to get around a block.
-- If you also sign in to Google or Microsoft inside the dashboard, that is used instead and nothing shows twice.
+- If you also sign in to Google or Microsoft inside the dashboard, that is used instead and nothing shows twice. If that sign-in hasn't worked for a day, the extension's data is shown until it does.
 - Robinhood: only the account on the page is read, options aren't included, and rows whose numbers don't add up are left out and named.
