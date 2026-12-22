@@ -302,7 +302,7 @@ body { font-size: 16px; overflow-x: clip; }
 .btn.primary { color: var(--on-accent); }
 .btn { background: transparent; }
 input:not([type=checkbox]):not([type=color]), select, textarea { background: var(--bg); }
-.app { position: relative; min-height: 100vh; min-height: 100dvh; container: app / inline-size; padding: 0 clamp(16px, 4vw, 48px) 32px; }
+.app { position: relative; min-height: 100vh; min-height: 100dvh; container: app / inline-size; overflow-x: clip; padding: 0 clamp(16px, 4vw, 48px) 32px; }
 .app .top { position: static; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; padding: 20px 0 0; max-width: 1240px; margin: 0 auto;
   align-items: flex-end; flex-wrap: wrap; transition: opacity .4s; }
 .when h1 { margin: 0; font-size: clamp(30px, 4vw, 44px); line-height: 1.05; font-weight: 300; }
@@ -396,6 +396,7 @@ input:not([type=checkbox]):not([type=color]), select, textarea { background: var
 .panel > .phead h2 { font-size: 30px; line-height: 1.1; font-weight: 400; color: var(--accent); text-transform: none; letter-spacing: 0; }
 .phead > div { display: flex; flex-direction: column-reverse; gap: 2px; }
 .panel .chips.scroll { flex-wrap: wrap; overflow: visible; }
+.panel .toolbar:has(> select) > .chips { flex-basis: 100%; }
 .app .banner { transition: opacity .4s; }
 @container app (max-width: 1000px) {
   .app.open .banner { opacity: 0; pointer-events: none; transition-delay: .45s; }

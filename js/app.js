@@ -11,6 +11,8 @@ import { icsfeed } from './integrations/icsfeed.js';
 import { sampleEmails, sampleEvents } from './samples.js';
 import { startReminderLoop, askPermission } from './reminders.js';
 import { createFlower, BUDS } from './flower.js';
+import { createAssistant } from './assistant.js';
+import { createVoice } from './voice.js';
 import { ACCOUNT_TYPES, DEBT, SPEND_CATS, fmtMoney, num, portfolio, netWorth, refreshQuotes, readRobinhoodCSV, applyRobinhood, readExtensionHoldings, applyExtensionHoldings, RH_REPORTS, RH_HELP, nextDue, unpaidBills, markPaid, monthSpend } from './finance.js';
 
 // ---------- helpers ----------
@@ -1260,8 +1262,50 @@ document.addEventListener('keydown', (ev) => {
   if (ev.key === '/') { ev.preventDefault(); ($('#qa-tasks') || $('#qa-today'))?.focus(); }
 });
 
+// ---------- voice assistant ----------
+// What the assistant may read and change. The functions that add or finish something return an undo.
+const addTo = (key, item) => {
+  update((s) => { s[key].push(item); });
+  return () => update((s) => { s[key] = s[key].filter((x) => x.id !== item.id); });
+};
+const setDone = (id, done) => update((s) => { const t = s.tasks.find((x) => x.id === id); if (!t) return; t.done = done; syncReminderForTask(s, t); });
+const assistant = createAssistant({
+  now: () => new Date(),
+  time: fmtTime,
+  name: () => S().voiceName,
+  rename: (name) => update((s) => { s.settings.voiceName = name; }),
+  tasks: allTasks,
+  sourceName: (t) => SOURCE_LABEL[t.source] || '',
+  eventsOn,
+  nextEvent: () => events().find((e) => !e.allDay && new Date(e.start) > new Date()),
+  emails: () => emails().sort((a, b) => b.score - a.score).map((e) => ({ ...e, sender: senderName(e.from) })),
+  reminders: () => getState().reminders.filter((r) => !r.done).sort((a, b) => new Date(a.at) - new Date(b.at)),
+  bills: () => unpaidBills().filter((x) => x.days <= 7).map(({ b, days, due }) => ({ name: b.name, days, due })),
+  sample: () => (usingSamples() ? ' That includes sample data until you connect an account.' : ''),
+  moneyHidden: () => S().hideMoney,
+  netWorth: () => fmtMoney(netWorth().total, false),
+  spending: () => { const m = monthSpend(); return { total: fmtMoney(m.total), left: m.budget && m.left > 0 ? fmtMoney(m.left) : '' }; },
+  addTask: (p) => addTo('tasks', { id: uid(), title: p.title, due: p.due, time: p.time, category: p.category, priority: p.priority, done: false, created: Date.now() }),
+  addReminder: ({ title, at, repeat }) => addTo('reminders', { id: uid(), title, at: at.toISOString(), repeat, done: false }),
+  addEvent: ({ title, date, time }) => {
+    const start = time ? new Date(`${date}T${time}`) : dayOf(date);
+    return addTo('events', { id: uid(), title, start: start.toISOString(), end: (time ? new Date(+start + 36e5) : addDays(start, 1)).toISOString(), allDay: !time, location: '' });
+  },
+  addSpend: ({ amount, note, category }) => addTo('spend', { id: uid(), date: isoDate(new Date()), amount, category, note, created: Date.now() }),
+  complete: (t) => {
+    if (SOURCE_LABEL[t.source]) { completeExternal(t).catch((err) => { toast(err.message, 'bad'); render(); }); return null; }
+    setDone(t.id, true);
+    return () => setDone(t.id, false);
+  },
+  open: (id) => { if (dlg().open) dlg().close(); openPart(id); },
+  close: () => { if (dlg().open) dlg().close(); flower.close(); },
+  palette: (id) => update((s) => { s.settings.palette = id; }),
+});
+const voice = createVoice({ app: $('#app'), assistant, settings: S, save: (patch) => update((s) => { Object.assign(s.settings, patch); }) });
+
 // ---------- start ----------
 subscribe(render);
+subscribe(() => voice.refresh()); // a new name can arrive from another device
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', render);
 setInterval(render, 30000); // keep clock, "today" and overdue labels fresh
 
@@ -1275,7 +1319,7 @@ setInterval(render, 30000); // keep clock, "today" and overdue labels fresh
   } catch (err) { toast(err.message, 'bad'); }
   render();
   startCloudSync((b) => { cloudBusy = b; render(); refreshDialog(); });
-  startReminderLoop((title) => toast(`⏰ ${title}`, 'remind'));
+  startReminderLoop((title) => { toast(`⏰ ${title}`, 'remind'); voice.announce(`Reminder: ${title}`); });
   if (hasAnyConnection()) doSync();
   refreshQuotes();
   setInterval(() => { if (!document.hidden) refreshQuotes(); }, 60 * 1000);

@@ -28,7 +28,7 @@ export function parseQuickAdd(input) {
     if (x < addDays(now, -1)) x.setFullYear(x.getFullYear() + 1);
     due = isoDate(x); return ' ';
   });
-  text = text.replace(/\s(?:due\s|by\s|on\s|next\s)?(sun|mon|tue|wed|thu|fri|sat)[a-z]*\b/i, (_, d) => {
+  text = text.replace(/\s(?:due\s|by\s|on\s|next\s)?(sun|mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?)(?:day)?\b/i, (_, d) => {
     const i = DAYS.indexOf(d.toLowerCase().slice(0, 3));
     due = isoDate(addDays(now, (i - now.getDay() + 7) % 7 || 7)); return ' ';
   });
