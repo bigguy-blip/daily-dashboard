@@ -10,8 +10,8 @@ A browser extension that fills the dashboard from apps you are already signed in
 
 ## Use
 1. Open your dashboard, click the icon and turn on your apps. Chrome asks you to allow those sites.
-2. Click **Update everything now**. It opens each app that is on in the background, reads it and closes it again.
-3. Your apps are in the dashboard. From then on they update whenever you have them open, about every 5 minutes.
+2. Click **Update everything now**. It reads each app that is on, one after another, in one tab behind a small grey dot in the tab strip.
+3. Your apps are in the dashboard. From then on, while the dashboard is open, apps you have open update about every 5 minutes and the others every 15 minutes. Closing the dashboard closes the dot. To stop it, turn off **Refresh in the background**.
 
 On any other website, the icon saves the page, or the text you selected, as a task.
 
@@ -22,16 +22,19 @@ On any other website, the icon saves the page, or the text you selected, as a ta
 | Google Calendar, Outlook Calendar | The days on screen | Title, date and time |
 | Google Tasks, Microsoft To Do (Planned) | Open tasks | Title and due date |
 | Google Classroom | To-do: Assigned and Missing | Title, class and due date |
+| Slack (app.slack.com) | Sidebar | Names of unread direct messages, mentions and channels, with Slack's counts |
+| Microsoft Teams | Chat list | Unread chats and channels: name, start of the last message, time, and the Activity count |
 | Canvas (`*.instructure.com`) | Dashboard to-do list | Title, class and due date |
 | Robinhood | Investing | Symbol, shares, price, average cost |
 
 ## Privacy
 - It reads what is on the page. It never reads passwords, cookies, sign-in tokens or the body of an email.
 - It can only see the sites you turned on, plus a page where you click its icon.
-- It opens pages only when you press **Update everything now**, and never opens Robinhood by itself.
-- It sends nothing outside your browser. If you use the dashboard's device sync, calendars and tasks go to your own Drive or OneDrive like the rest. Mail does not.
+- It opens the apps you turned on in the tab behind the dot, and never opens Robinhood by itself.
+- It sends nothing outside your browser. If you use the dashboard's device sync, calendars and tasks go to your own Drive or OneDrive like the rest. Mail and chats do not.
 
 ## Known limits
+- Slack and Teams: only what their list shows on screen is read, and no conversation is opened. Slack updates the workspace you had open last. The desktop apps can't be read. Visiting them behind the dot may show you as online for a moment. If you'd rather it didn't, leave them off.
 - Extensions don't run on phones.
 - It reads only. Finishing a task in the dashboard hides it there, so finish it in the app too.
 - Pages need to be in English. If a site changes its layout, that app stops updating until `collect.js` is fixed. The dashboard keeps the last good data.

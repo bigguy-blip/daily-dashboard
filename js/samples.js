@@ -20,6 +20,16 @@ export function sampleEmails() {
   ];
 }
 
+export function sampleChats() {
+  const mk = (i, kind, app, place, name, count, text = '', when = '') => ({ id: `sample:c${i}`, kind, app, place, name, count, text, when, link: '' });
+  return [
+    mk(1, 'dm', 'Slack', 'Acme', 'Maya Chen', 2),
+    mk(2, 'dm', 'Microsoft Teams', '', 'Sam Ortiz', 0, 'Can you look at the slides before 3?', '10:42 AM'),
+    mk(3, 'mention', 'Slack', 'Acme', '#launch-plan', 1),
+    mk(4, 'channel', 'Slack', 'Acme', '#general', 0),
+  ];
+}
+
 export function sampleEvents() {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const at = (day, h, m = 0) => { const d = addDays(today, day); d.setHours(h, m); return d.toISOString(); };

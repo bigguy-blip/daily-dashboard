@@ -15,7 +15,7 @@ const originOf = (url) => `${new URL(url).origin}/*`;
 const PRIVATE = 'Read from pages you are signed in to. The extension sends nothing outside your browser.';
 
 const holdingRows = (hs) => hs.map((h) => row(h.symbol, `${h.shares.toLocaleString(undefined, { maximumFractionDigits: 8 })} ${h.kind === 'crypto' ? 'coins' : 'shares'}`, money(h.shares * h.price)));
-const partOf = (s) => (s.emails ? [s.emails, 'email'] : s.events ? [s.events, 'event'] : [s.tasks, 'task']);
+const partOf = (s) => (s.chats ? [s.chats, 'unread chat'] : s.emails ? [s.emails, 'email'] : s.events ? [s.events, 'event'] : [s.tasks, 'task']);
 const sourceRow = (s) => { const [list, word] = partOf(s); return row(plural(list.length, word), s.label); };
 
 async function send(target, btn) {
@@ -46,6 +46,7 @@ const WHY = {
   'not-settled': 'The page was still loading.',
   unreadable: 'This page couldn\u2019t be read reliably, so nothing was taken. It may have changed, or be in a language other than English.',
   'sign-in': 'Sign in first.',
+  asleep: 'Chrome had paused this page. It will be tried again.',
   'visit-once': 'Open it once, so the extension knows your school\u2019s address.',
 };
 
@@ -68,14 +69,15 @@ async function onSite(tab, site) {
   await chrome.storage.local.set({ items });
   const [list, word] = partOf(s);
   const when = (x) => (x.start || x.date ? new Date(x.start || x.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : x.due ? new Date(`${x.due}T12:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '');
-  show(`Found ${plural(list.length, word)}`, el('ul', { className: 'wide' }, ...list.slice(0, 50).map((x) => el('li', {}, el('span', { textContent: x.title || x.subject }), el('span', { textContent: when(x) })))),
+  show(`Found ${plural(list.length, word)}`, el('ul', { className: 'wide' }, ...list.slice(0, 50).map((x) => el('li', {}, el('span', { textContent: x.title || x.subject || x.name }), el('span', { textContent: x.name ? x.count || '' : when(x) })))),
     await sendButton(), p(PRIVATE, 'soft'));
 }
 
 // Each app is a switch. Turning one on is Chrome's own permission question for that site.
 async function onDashboard(tab, url) {
   const address = url.origin + url.pathname;
-  const { pending, items = {}, dashboard, seen = {} } = await read(['pending', 'items', 'dashboard', 'seen']);
+  const { pending, items = {}, dashboard, seen = {}, background = true } = await read(['pending', 'items', 'dashboard', 'seen', 'background']);
+  const { trouble = {} } = await chrome.storage.session.get('trouble');
   const linked = dashboard === address && await allowed([originOf(address)]);
   const waiting = [...(pending ? [row(plural(pending.holdings.length, 'holding'), 'Robinhood')] : []), ...Object.values(items).map(sourceRow)];
   const on = new Map(await Promise.all(SITES.map(async (s) => [s.id, linked && await allowed(s.origins)])));
@@ -96,21 +98,27 @@ async function onDashboard(tab, url) {
   const switches = el('ul', { className: 'sites' }, ...SITES.map((s) => {
     const box = el('input', { type: 'checkbox', checked: on.get(s.id), onchange: () => { if (box.checked) { box.checked = false; ask([s]); } else off(s); } });
     const last = on.get(s.id) && seen[s.id] ? `, read ${new Date(seen[s.id]).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}` : '';
-    return el('li', {}, el('label', {}, box, el('span', { textContent: s.name }), el('small', { textContent: s.what + last })));
+    const problem = on.get(s.id) && ['sign-in', 'visit-once'].includes(trouble[s.id]) ? WHY[trouble[s.id]] : '';
+    return el('li', {}, el('label', {}, box, el('span', { textContent: s.name }), el('small', { textContent: problem || s.what + last, className: problem && 'bad' })));
   }));
   const anyOn = [...on].some(([id, yes]) => yes && id !== 'robinhood');
   const status = el('div');
   const update = button('Update everything now', async () => {
     update.disabled = true; update.textContent = 'Reading your apps…';
+    const now = (changes) => { if (changes.now?.newValue) update.textContent = `Reading ${changes.now.newValue}…`; };
+    chrome.storage.session.onChanged.addListener(now);
     const { report, sent } = await chrome.runtime.sendMessage({ type: 'update-all' });
+    chrome.storage.session.onChanged.removeListener(now);
     update.disabled = false; update.textContent = 'Update everything now';
     status.replaceChildren(...report.map((r) => p(r.ok ? `${r.name}: updated` : `${r.name}: ${WHY[r.reason] || WHY['not-found']}`, r.ok ? 'soft' : 'bad')), ...(sent.error && !sent.nothing ? [p(sent.error, 'bad')] : []));
   });
+  const steady = el('input', { type: 'checkbox', checked: background, onchange: async () => { await chrome.storage.local.set({ background: steady.checked }); chrome.runtime.sendMessage({ type: 'refresh' }); } });
+  const refresh = el('ul', { className: 'sites' }, el('li', {}, el('label', {}, steady, el('span', { textContent: 'Refresh in the background' }), el('small', { textContent: 'Every 15 minutes' }))));
   show('Your dashboard',
     waiting.length && el('ul', {}, ...waiting), waiting.length && button('Bring them in', (ev) => send({ tabId: tab.id }, ev.target)),
-    p(anyOn ? 'Apps that are on update whenever you have them open in this browser.' : 'Turn on the apps you use. You only need to be signed in to them in this browser. No keys or passwords.'),
+    p(anyOn ? 'Apps that are on stay up to date while your dashboard is open.' : 'Turn on the apps you use. You only need to be signed in to them in this browser. No keys or passwords.'),
     switches, ![...on.values()].every(Boolean) && button('Turn on all', () => ask(SITES), 'quiet'),
-    anyOn && update, status, p(PRIVATE, 'soft'));
+    anyOn && refresh, anyOn && update, status, p(PRIVATE, 'soft'));
 }
 
 // Any other page: save it as a task.

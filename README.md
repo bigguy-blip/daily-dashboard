@@ -27,10 +27,10 @@ Open **Connections** in the dashboard. Each card has step-by-step setup.
 | Apple Reminders | A free Apple Shortcut hands them over (Apple offers no web access) | A 3-minute Shortcut, steps in the app |
 | Canvas, school, team or any other calendar | .ics link or file | None |
 | Robinhood | A 3-step guide in Finances opens Robinhood's report page, tells you what to pick, reminds you when the report should be ready, and imports the CSV (Robinhood offers no read API to outside apps) | None |
-| Gmail, Google Calendar, Google Tasks, Google Classroom, Outlook mail and calendar, Microsoft To Do, Canvas and Robinhood, without any keys | The [browser extension](extension/README.md) reads them from pages you are signed in to and hands them to the dashboard. Computer only | Load the extension once |
+| Gmail, Google Calendar, Google Tasks, Google Classroom, Outlook mail and calendar, Microsoft To Do, Slack, Microsoft Teams, Canvas and Robinhood, without any keys | The [browser extension](extension/README.md) reads them from pages you are signed in to and hands them to the dashboard. Computer only | Load the extension once |
 | Live stock prices | Free Finnhub API key (crypto prices need nothing) | A 1-minute sign-up |
 
-All data stays on the device in the browser's storage. Mail read by the extension stays on the computer that read it; calendars and tasks from it join device sync if you use it. The dashboard only talks to Google and Microsoft directly, plus the price services (Finnhub for stocks, CoinGecko for crypto), which receive only ticker symbols.
+All data stays on the device in the browser's storage. Mail and chats read by the extension stay on the computer that read them; calendars and tasks from it join device sync if you use it. The dashboard only talks to Google and Microsoft directly, plus the price services (Finnhub for stocks, CoinGecko for crypto), which receive only ticker symbols.
 
 ## Sync across devices
 Turn it on in Connections after connecting Google or Microsoft. Tasks, reminders, events, email rules, calendar links, Apple Reminders and settings are saved as one small file in a private app folder in your own Google Drive or OneDrive, and merged change by change, so edits on two devices never overwrite each other. It's free and no other server is involved.
@@ -42,13 +42,15 @@ Turn it on in Connections after connecting Google or Microsoft. Tasks, reminders
 - **Reminders**: one-time or repeating (daily, weekdays, weekly, monthly), with notifications. 📲 saves any reminder to the phone or computer's own calendar with an alert, so it fires even when the dashboard is closed.
 - **Calendar**: month view with every connected calendar plus task due dates, a day agenda, and events you add yourself (optionally saved to your device calendar too).
 - **Finances**: net worth across checking, savings, credit cards and loans; an investments list with live prices, today's change and total gain; Robinhood import that works out your holdings and average cost from your buys, sells and splits; monthly bills with due dates, autopay and "Paid" (bills due within 2 days show in Today's priorities); spending log with a monthly budget, daily allowance and category totals. 👁️ hides all amounts on that device.
-- **Customize**: show, hide, reorder and widen widgets; light/dark/auto theme; accent color; week start; 24-hour clock; backup and restore to move data between devices.
+- **Customize**: show, hide, reorder and widen widgets; five color palettes (Golden, Moody purple, Vibrant pink, Red and orange, Calm blue) in the Colors menu at the top; week start; 24-hour clock; backup and restore to move data between devices.
+- **Voice assistant**: tap the small flower at the bottom left and talk, or type. It adds tasks, reminders, events and spending, checks tasks off, opens blooms, and answers questions such as "what's due today?" out loud. Turn on hands-free to say "Hey Dashboard" (or any name you give it) instead of tapping, and pick which of your device's voices it uses. It follows set phrases with rules in `js/assistant.js`, so it costs nothing and is not an AI chat.
 - Works offline once loaded. Keyboard: `N` new task, `/` jump to quick add.
 
 ## Adding another app later
 Each connection is a small module in `js/integrations/` with `connect()`, `disconnect()` and `parts` (`emails`, `events`, `tasks`) that return data in a shared format, registered in `js/sync.js`. Adding Yahoo, Todoist, Notion and so on means writing one more module.
 
 ## Known limits
+- Hands-free listening works on a computer in Chrome, only while the dashboard is on screen. In Chrome 139 or later the speech can be recognized on the computer itself; otherwise the browser sends what the microphone hears to its maker's speech service, and the dashboard asks before turning that on. On phones, tap the flower to talk. Voice isn't available in iPhone apps added to the Home Screen; use Safari or type.
 - Google sign-ins in web apps last one hour; the dashboard renews it on your next tap. Microsoft sign-ins renew on their own for about a day, then need a Reconnect.
 - Apple reminders ticked off in the dashboard are hidden everywhere but must also be ticked off in Reminders.
 - Notifications while the app is fully closed need a push server, so use 📲 (device calendar) for must-not-miss alerts.
