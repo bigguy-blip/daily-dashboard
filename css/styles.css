@@ -424,3 +424,6 @@ input:not([type=checkbox]):not([type=color]), select, textarea { background: var
 .swatch { flex: none; display: flex; align-items: center; gap: 4px; padding: 7px 8px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); }
 .swatch i { width: 12px; height: 12px; border-radius: 50%; background: var(--bloom); }
 .swatch i:nth-child(2) { background: var(--floret); } .swatch i:nth-child(3) { background: var(--berry); }
+.chats .mtop b a { color: inherit; }
+.chats .badge { align-self: center; }
+.panel .chats { max-height: none; }

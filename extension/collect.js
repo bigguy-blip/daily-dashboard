@@ -220,6 +220,52 @@
     return area.length ? assignments('canvas', 'Canvas', `canvas:${location.hostname}`, links, idOf) : no('not-list');
   }
 
+  const number = (el) => +(text(el).match(/\d+/)?.[0] || 0);
+
+  // Slack's sidebar: unread conversations are bold, and the ones meant for the person carry a number.
+  // Only names and counts are there. Conversations are never opened, so nothing gets marked as read.
+  function slack() {
+    const team = location.pathname.match(/^\/client\/([A-Z0-9]+)/)?.[1];
+    const rows = [...document.querySelectorAll('.p-channel_sidebar__channel[data-qa-channel-sidebar-channel-id]')];
+    if (!team || !rows.length) return no('not-found');
+    // The tab reads "general (Channel) - Acme - 2 new items - Slack".
+    const place = clean(document.title).split(' - ').slice(1).filter((x) => !/^\d+ new item/i.test(x) && x !== 'Slack').pop() || '';
+    const chats = new Map();
+    for (const r of rows) {
+      const { qaChannelSidebarChannelId: id, qaChannelSidebarChannelType: type, qaChannelSidebarChannelIsMuted: muted } = r.dataset;
+      if (!r.classList.contains('p-channel_sidebar__channel--unread') || r.classList.contains('p-channel_sidebar__channel--muted') || muted === 'true') continue;
+      const name = text(r.querySelector('.p-channel_sidebar__name'));
+      if (!id || !name) continue;
+      const count = number(r.querySelector('.p-channel_sidebar__badge'));
+      const direct = /^(im|mpim)$/.test(type);
+      chats.set(id, { id: `slack:${team}:${id}`, kind: direct ? 'dm' : count ? 'mention' : 'channel', name: direct ? name : `#${name.replace(/^#/, '')}`, place, count, text: '', when: '', link: `https://app.slack.com/client/${team}/${id}` });
+    }
+    return done('slack', 'Slack', `slack:${team}`, 'chats', [...chats.values()]);
+  }
+
+  // Teams' chat list: name, start of the last message and time. Unread rows are labelled "unread" for screen readers.
+  function teams() {
+    const titles = [...document.querySelectorAll('[id^="title-chat-list-item_"], [id^="title-channel-list-item-"]')];
+    if (!titles.length) return no('not-found');
+    const chats = new Map();
+    for (const t of titles) {
+      const row = t.closest('[role="treeitem"]');
+      const id = t.id.replace(/^title-(chat-list-item_|channel-list-item-)/, '');
+      const name = text(t);
+      if (!row || !id || !name || !(/unread/i.test(row.getAttribute('aria-labelledby') || '') || row.querySelector('[data-tid="unread"], [id*="unread" i]'))) continue;
+      const part = (what) => text(row.querySelector(`[id^="${what}-chat-list-item_"]`));
+      const chat = t.id.startsWith('title-chat');
+      const mention = !!row.querySelector('[data-tid*="mention" i], [id*="mention" i]');
+      chats.set(id, { id: `teams:${id}`, kind: chat ? 'dm' : mention ? 'mention' : 'channel', name, place: '', count: 0, text: part('message-preview').slice(0, 200), when: part('time'),
+        link: chat ? `${location.origin}/l/chat/${encodeURIComponent(id)}/conversations` : `${location.origin}/v2/` });
+    }
+    // Mentions and replies in channels are counted on the Activity button.
+    const activity = [...document.querySelectorAll('button[aria-label^="Activity" i]')].find((b) => b.querySelector('.fui-Badge'));
+    const news = activity && number(activity.querySelector('.fui-Badge'));
+    if (news) chats.set('activity', { id: 'teams:activity', kind: 'mention', name: 'Activity', place: '', count: news, text: 'Mentions, replies and other activity', when: '', link: `${location.origin}/v2/` });
+    return done('teams', 'Microsoft Teams', 'teams:0', 'chats', [...chats.values()]);
+  }
+
   const host = location.hostname;
   if (host === 'mail.google.com') return gmail();
   if (host === 'calendar.google.com') return gcal();
@@ -227,6 +273,8 @@
   if (host === 'classroom.google.com') return classroom();
   if (/^outlook\./.test(host)) return /\/calendar/.test(url) ? outcal() : outlook();
   if (/^to-do\./.test(host)) return checklist('todo', 'Microsoft To Do', 'todo:0', `${location.origin}/tasks/planned`);
+  if (host === 'app.slack.com') return slack();
+  if (/^teams\./.test(host)) return teams();
   if (/\.instructure\.com$/.test(host)) return canvas();
   return no('not-supported');
 })();

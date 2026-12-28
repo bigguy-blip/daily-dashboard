@@ -15,7 +15,7 @@ const originOf = (url) => `${new URL(url).origin}/*`;
 const PRIVATE = 'Read from pages you are signed in to. The extension sends nothing outside your browser.';
 
 const holdingRows = (hs) => hs.map((h) => row(h.symbol, `${h.shares.toLocaleString(undefined, { maximumFractionDigits: 8 })} ${h.kind === 'crypto' ? 'coins' : 'shares'}`, money(h.shares * h.price)));
-const partOf = (s) => (s.emails ? [s.emails, 'email'] : s.events ? [s.events, 'event'] : [s.tasks, 'task']);
+const partOf = (s) => (s.chats ? [s.chats, 'unread chat'] : s.emails ? [s.emails, 'email'] : s.events ? [s.events, 'event'] : [s.tasks, 'task']);
 const sourceRow = (s) => { const [list, word] = partOf(s); return row(plural(list.length, word), s.label); };
 
 async function send(target, btn) {
@@ -69,7 +69,7 @@ async function onSite(tab, site) {
   await chrome.storage.local.set({ items });
   const [list, word] = partOf(s);
   const when = (x) => (x.start || x.date ? new Date(x.start || x.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : x.due ? new Date(`${x.due}T12:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '');
-  show(`Found ${plural(list.length, word)}`, el('ul', { className: 'wide' }, ...list.slice(0, 50).map((x) => el('li', {}, el('span', { textContent: x.title || x.subject }), el('span', { textContent: when(x) })))),
+  show(`Found ${plural(list.length, word)}`, el('ul', { className: 'wide' }, ...list.slice(0, 50).map((x) => el('li', {}, el('span', { textContent: x.title || x.subject || x.name }), el('span', { textContent: x.name ? x.count || '' : when(x) })))),
     await sendButton(), p(PRIVATE, 'soft'));
 }
 

@@ -9,6 +9,8 @@ const SITES = [
   { id: 'outlook', name: 'Outlook mail', what: 'Inbox', origins: ['https://outlook.live.com/*', 'https://outlook.office.com/*', 'https://outlook.office365.com/*', 'https://outlook.cloud.microsoft/*'], pages: /^https:\/\/outlook\.[a-z0-9.]+\/mail\//, open: 'https://outlook.live.com/mail/0/inbox' },
   { id: 'outcal', name: 'Outlook Calendar', what: 'Events', origins: ['https://outlook.live.com/*', 'https://outlook.office.com/*', 'https://outlook.office365.com/*', 'https://outlook.cloud.microsoft/*'], pages: /^https:\/\/outlook\.[a-z0-9.]+\/calendar\//, open: 'https://outlook.live.com/calendar/0/view/month' },
   { id: 'todo', name: 'Microsoft To Do', what: 'Tasks', origins: ['https://to-do.live.com/*', 'https://to-do.office.com/*', 'https://to-do.microsoft.com/*'], pages: /^https:\/\/to-do\.(live|office|microsoft)\.com\/tasks\/planned/, open: 'https://to-do.live.com/tasks/planned' },
+  { id: 'slack', name: 'Slack', what: 'Unread messages', origins: ['https://app.slack.com/*'], pages: /^https:\/\/app\.slack\.com\/client(\/|$|\?)/, open: 'https://app.slack.com/client' },
+  { id: 'teams', name: 'Microsoft Teams', what: 'Unread messages', origins: ['https://teams.microsoft.com/*', 'https://teams.cloud.microsoft/*', 'https://teams.live.com/*'], pages: /^https:\/\/teams\.(microsoft\.com|cloud\.microsoft|live\.com)\/(v2\/?)?([?#].*)?$/, open: 'https://teams.microsoft.com/v2/' },
   { id: 'canvas', name: 'Canvas', what: 'To-do list', origins: ['https://*.instructure.com/*'], pages: /^https:\/\/[a-z0-9-]+\.instructure\.com\/(\?.*|#.*)?$/ },
 ];
 const siteFor = (url) => SITES.find((s) => s.pages.test(url || '')) || null;

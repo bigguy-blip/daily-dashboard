@@ -8,7 +8,7 @@ import { apple } from './integrations/apple.js';
 import { google } from './integrations/google.js';
 import { APPS, readItems, applyItems, addSaved, browser } from './integrations/browser.js';
 import { icsfeed } from './integrations/icsfeed.js';
-import { sampleEmails, sampleEvents } from './samples.js';
+import { sampleChats, sampleEmails, sampleEvents } from './samples.js';
 import { startReminderLoop, askPermission } from './reminders.js';
 import { createFlower, BUDS } from './flower.js';
 import { createAssistant } from './assistant.js';
@@ -297,6 +297,20 @@ W.calendar = () => {
     </div>`;
 };
 
+// Unread Slack and Teams chats from the browser extension. They disappear once they are read there.
+const chatKind = (c) => (c.id === 'teams:activity' ? '' : c.kind === 'mention' ? 'Mentions you' : c.kind === 'channel' ? 'Channel' : c.app === 'Slack' ? 'Direct message' : 'Chat');
+const chatsNow = () => (usingSamples() ? sampleChats() : browser.chats());
+const directChats = () => chatsNow().filter((c) => c.kind !== 'channel').length;
+function chatList() {
+  const chats = chatsNow();
+  if (!chats.length) return '';
+  return `<h3 class="sec">Unread messages</h3><ul class="list mail chats">${chats.map((c) => `<li class="${c.kind === 'channel' ? '' : 'unread'}"><div class="grow">
+      <div class="mtop"><b>${safeUrl(c.link) ? `<a href="${esc(c.link)}" target="_blank" rel="noopener">${esc(c.name)}</a>` : esc(c.name)}</b><span class="muted">${esc(c.when)}</span></div>
+      ${c.text ? `<div class="snip">${esc(c.text)}</div>` : ''}
+      <div class="meta"><span>${esc(c.app)}${c.place ? `, ${esc(c.place)}` : ''}</span>${chatKind(c) ? `<span>${chatKind(c)}</span>` : ''}</div></div>
+      ${c.count ? `<span class="badge ${c.kind === 'channel' ? '' : 'now'}">${c.count} new</span>` : ''}</li>`).join('')}</ul><h3 class="sec">Email</h3>`;
+}
+
 W.inbox = () => {
   const all = emails();
   const counts = {};
@@ -314,7 +328,8 @@ W.inbox = () => {
   const tabs = [['all', 'All', all.length], ...Object.entries(CATEGORIES).filter(([k]) => counts[k]).map(([k, c]) => [k, c.label, counts[k]])];
   const conn = getState().connections;
   return `
-    ${!usingSamples() && !conn.google && !conn.microsoft ? '<p class="note">Connect Gmail or Outlook to sort your email here. <button class="link" data-act="open-connections">Connect</button></p>' : ''}
+    ${chatList()}
+    ${!usingSamples() && !all.length && !conn.google && !conn.microsoft ? '<p class="note">Connect Gmail or Outlook to sort your email here. <button class="link" data-act="open-connections">Connect</button></p>' : ''}
     ${sources.filter(([, s]) => s.error).map(([k, s]) => `<p class="note bad">${esc(providers[k].name)}: ${esc(s.error)} ${s.reconnect ? `<button class="link" data-act="reconnect" data-v="${k}">Reconnect</button>` : ''}</p>`).join('')}
     <div class="toolbar">
       <div class="chips scroll">${tabs.map(([k, l, n]) => `<button class="chip ${ui.inboxTab === k ? 'on' : ''}" data-act="inbox-tab" data-v="${k}" ${CATEGORIES[k] ? `style="--c:${CATEGORIES[k].color}"` : ''}>${esc(l)} <small>${n}</small></button>`).join('')}</div>
@@ -581,7 +596,7 @@ const PARTS = {
   today: { title: 'Today', kick: () => fmtDay(new Date(), { weekday: 'long', month: 'long', day: 'numeric' }) },
   tasks: { title: 'Tasks', kick: () => countText(budCounts().tasks, 'open task', 'open tasks', 'Nothing open') },
   calendar: { title: 'Calendar', kick: () => countText(budCounts().calendar, 'event today', 'events today', 'No events today') },
-  inbox: { title: 'Email', kick: () => countText(budCounts().inbox, 'email needs action', 'emails need action', 'Nothing needs action') },
+  inbox: { title: 'Email', kick: () => [countText(emailsToDo(), 'email needs action', 'emails need action', chatsNow().length ? '' : 'Nothing needs action'), countText(chatsNow().length, 'unread chat', 'unread chats', '')].filter(Boolean).join(', ') },
   reminders: { title: 'Reminders', kick: () => countText(budCounts().reminders, 'reminder coming up', 'reminders coming up', 'No reminders set') },
   finance: { title: 'Finances', kick: () => 'Accounts, investments, bills and spending' },
   sync: { title: 'Sync and connections', kick: () => countText(budCounts().sync, 'source connected', 'sources connected', 'Nothing connected yet') },
@@ -593,11 +608,12 @@ function connectedCount() {
   return Object.values(providers).filter((p) => p.isConnected()).length + icsfeed.feeds().length + (s.apple.items.length ? 1 : 0) + browser.sources().filter((x) => !x.covered).length;
 }
 
+const emailsToDo = () => emails().filter((e) => e.category === 'action').length;
 function budCounts() {
   const today = isoDate(new Date());
   return {
     tasks: allTasks().filter((t) => !t.done).length,
-    inbox: emails().filter((e) => e.category === 'action').length,
+    inbox: emailsToDo() + directChats(),
     reminders: getState().reminders.filter((r) => !r.done).length,
     calendar: eventsOn(today).length,
     finance: unpaidBills().filter((x) => x.days <= 7).length,
@@ -744,7 +760,7 @@ function receiveItems(msg) {
   const saved = addSaved(items);
   const told = msg.auto === true ? fresh : items.sources;
   const count = (part, word) => { const n = told.reduce((sum, x) => sum + (x[part]?.length || 0), 0); return n ? `${n} ${word}${n === 1 ? '' : 's'}` : ''; };
-  const parts = [count('emails', 'email'), count('events', 'event'), count('tasks', 'task'), saved ? `${saved} saved page${saved === 1 ? '' : 's'}` : ''].filter(Boolean);
+  const parts = [count('emails', 'email'), count('events', 'event'), count('tasks', 'task'), count('chats', 'unread chat'), saved ? `${saved} saved page${saved === 1 ? '' : 's'}` : ''].filter(Boolean);
   if (parts.length) toast(`Brought in ${parts.join(', ')}`);
   else if (told.length) toast('Your apps are up to date. There was nothing in them to bring in.');
 }
@@ -830,14 +846,14 @@ function connectionsDialog() {
 
     <section class="conn">
       <header><span class="logo x">✿</span><div><h3>Browser extension</h3><p class="muted">The easy way. No keys: it reads the apps you are already signed in to in Chrome</p></div></header>
-      ${browser.sources().length ? `<ul class="list">${browser.sources().map((x) => `<li><div class="grow"><div class="title">${esc(x.name)}</div><div class="meta"><span class="${x.covered ? 'muted' : 'ok'}">${x.covered ? 'Not used, because your sign-in below brings the same data' : `Updated ${esc(fmtDay(x.updated, { month: 'short', day: 'numeric' }))} ${esc(fmtTime(x.updated))}`}</span></div></div><button class="btn small" data-act="ext-remove" data-v="${esc(x.key)}">Remove</button></li>`).join('')}</ul>` : '<p class="muted">Gmail, Google Calendar, Google Tasks, Google Classroom, Outlook mail and calendar, Microsoft To Do, Canvas and Robinhood.</p>'}
+      ${browser.sources().length ? `<ul class="list">${browser.sources().map((x) => `<li><div class="grow"><div class="title">${esc(x.name)}</div><div class="meta"><span class="${x.covered ? 'muted' : 'ok'}">${x.covered ? 'Not used, because your sign-in below brings the same data' : `Updated ${esc(fmtDay(x.updated, { month: 'short', day: 'numeric' }))} ${esc(fmtTime(x.updated))}`}</span></div></div><button class="btn small" data-act="ext-remove" data-v="${esc(x.key)}">Remove</button></li>`).join('')}</ul>` : '<p class="muted">Gmail, Google Calendar, Google Tasks, Google Classroom, Outlook mail and calendar, Microsoft To Do, Slack, Microsoft Teams, Canvas and Robinhood.</p>'}
       <div class="actions left"><a class="btn ${browser.sources().length ? '' : 'primary'}" href="extension.zip" download="Daily-Dashboard-Importer.zip">Download the extension</a></div>
       <details><summary>Set it up (2 minutes, Chrome or Edge on a computer)</summary><ol>
         <li>Download it and unzip the file.</li>
         <li>Open <code>chrome://extensions</code>, turn on <b>Developer mode</b>, click <b>Load unpacked</b> and choose the unzipped <b>extension</b> folder.</li>
         <li>Come back to this page, click the extension's icon and turn on your apps.</li>
         <li>Click <b>Update everything now</b>. Your apps show up here.</li></ol>
-        <p class="muted">Extensions don't run on phones. Your calendar and tasks reach your phone through device sync, which still needs the Google or Microsoft sign-in below. Mail read by the extension stays on this computer. If a school or work account doesn't allow tools like this, leave that app off.</p></details>
+        <p class="muted">Extensions don't run on phones. Your calendar and tasks reach your phone through device sync, which still needs the Google or Microsoft sign-in below. Mail and chats read by the extension stay on this computer. If a school or work account doesn't allow tools like this, leave that app off.</p></details>
     </section>
 
     <section class="conn">

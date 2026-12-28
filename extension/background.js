@@ -27,6 +27,7 @@ function handOver(type, payload) {
 // What the open dashboard understands: "holdings-v1 items-v1", or '' when the page isn't the dashboard.
 const abilities = () => document.querySelector('meta[name="daily-dashboard"]')?.content || '';
 const TOO_OLD = 'Your dashboard is an older version that can only take Robinhood, so your other apps were not brought in. Refresh the dashboard and try again. What was read is kept here until it works.';
+const NO_CHATS = 'Your dashboard needs an update before it can show Slack and Teams. Refresh it and try again. Your other apps are up to date.';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const bare = (url) => (url || '').split(/[?#]/)[0];
@@ -70,17 +71,20 @@ async function deliverNow({ tabId, url, quiet }) {
     tab ||= await chrome.tabs.create({ url, active: false });
   }
   await loaded(tab.id);
+  const can = (await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: abilities }))[0].result.split(' ');
+  // A dashboard from before Slack and Teams would refuse everything if they were in it, so they wait here.
+  const ready = can.includes('chats-v1') ? sources : sources.filter((s) => !s.chats);
+  const held = ready.length < sources.length;
   const send = async (type, payload) => (await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: handOver, args: [type, { ...payload, auto: !!quiet }] }))[0].result
     || { ok: false, error: 'The dashboard couldn\u2019t be reached.' };
   let result = { ok: true };
-  if (sources.length || add.length) {
-    const [{ result: can }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: abilities });
-    result = can && !can.split(' ').includes('items-v1') ? { ok: false, error: TOO_OLD } : await send('items', { id: crypto.randomUUID(), sources, add });
+  if (ready.length || add.length) {
+    result = can.includes('holdings-v1') && !can.includes('items-v1') ? { ok: false, error: TOO_OLD } : await send('items', { id: crypto.randomUUID(), sources: ready, add });
     if (result.ok) {
       await inTurn(async () => {
         // Newer readings may have arrived while these were being handed over; keep those.
         const now = await chrome.storage.local.get(['items', 'add']);
-        for (const s of sources) if (now.items?.[s.key]?.readAt === s.readAt) delete now.items[s.key];
+        for (const s of ready) if (now.items?.[s.key]?.readAt === s.readAt) delete now.items[s.key];
         const sent = new Set(add.map((t) => t.id));
         await chrome.storage.local.set({ items: now.items || {}, add: (now.add || []).filter((t) => !sent.has(t.id)) });
       });
@@ -91,11 +95,12 @@ async function deliverNow({ tabId, url, quiet }) {
     if (r.ok) await inTurn(async () => { if ((await get('pending'))?.id === pending.id) await chrome.storage.local.remove('pending'); });
     else if (result.ok) result = r;
   }
+  if (result.ok && held) result = { ok: false, error: NO_CHATS };
   if (result.ok && !quiet) {
     await chrome.tabs.update(tab.id, { active: true });
     await chrome.windows.update(tab.windowId, { focused: true });
   }
-  return { ...result, items: sources.length + add.length, holdings: !!pending };
+  return { ...result, items: ready.length + add.length, holdings: !!pending };
 }
 
 // ---------- reading ----------
@@ -117,7 +122,9 @@ function keep(site, r, url) {
     const { items = {}, homes = {}, seen = {} } = await chrome.storage.local.get(['items', 'homes', 'seen']);
     items[r.source.key] = { ...r.source, readAt: Date.now() };
     // Remembers which Canvas or Outlook address the person uses, for "Update everything now".
-    if (url && ['canvas', 'outlook', 'outcal', 'todo', 'classroom'].includes(site.id)) homes[site.id] = bare(url);
+    if (url && ['canvas', 'outlook', 'outcal', 'todo', 'classroom', 'teams'].includes(site.id)) homes[site.id] = bare(url);
+    // The workspace without the channel, so no conversation is opened on purpose.
+    if (url && site.id === 'slack') homes.slack = url.match(/^https:\/\/app\.slack\.com\/client\/[A-Z0-9]+/)?.[0] || site.open;
     seen[site.id] = Date.now();
     await chrome.storage.local.set({ items, homes, seen });
   });

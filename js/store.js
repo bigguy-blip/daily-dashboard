@@ -59,7 +59,7 @@ const defaults = () => ({
   done: {},                 // id -> time, for imported tasks completed here (Apple)
   tombstones: {},           // id -> time deleted
   connections: { google: null, microsoft: null },
-  cache: { emails: {}, events: {}, tasks: {}, synced: {}, quotes: {}, quotesAt: 0, quoteError: '' }, // keyed by source id
+  cache: { emails: {}, events: {}, tasks: {}, chats: {}, synced: {}, quotes: {}, quotesAt: 0, quoteError: '' }, // keyed by source id
   cloud: { lastSync: 0, error: '' },
 });
 
