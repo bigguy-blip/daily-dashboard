@@ -69,6 +69,28 @@
   </dialog>
   <div id="toasts" aria-live="polite"></div>
   <noscript>This dashboard needs JavaScript turned on.</noscript>
+  <!-- gives every script file the same version, so a browser can't mix new files with ones it saved earlier -->
+  <script type="importmap">
+  { "imports": {
+    "./js/assistant.js": "./js/assistant.js?v=12",
+    "./js/classifier.js": "./js/classifier.js?v=12",
+    "./js/cloudsync.js": "./js/cloudsync.js?v=12",
+    "./js/finance.js": "./js/finance.js?v=12",
+    "./js/flower.js": "./js/flower.js?v=12",
+    "./js/ics.js": "./js/ics.js?v=12",
+    "./js/integrations/apple.js": "./js/integrations/apple.js?v=12",
+    "./js/integrations/browser.js": "./js/integrations/browser.js?v=12",
+    "./js/integrations/google.js": "./js/integrations/google.js?v=12",
+    "./js/integrations/icsfeed.js": "./js/integrations/icsfeed.js?v=12",
+    "./js/integrations/microsoft.js": "./js/integrations/microsoft.js?v=12",
+    "./js/quickadd.js": "./js/quickadd.js?v=12",
+    "./js/reminders.js": "./js/reminders.js?v=12",
+    "./js/samples.js": "./js/samples.js?v=12",
+    "./js/store.js": "./js/store.js?v=12",
+    "./js/sync.js": "./js/sync.js?v=12",
+    "./js/voice.js": "./js/voice.js?v=12"
+  } }
+  </script>
   <script type="module" src="js/app.js?v=12"></script>
 </body>
 </html>
